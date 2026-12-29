@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Bozkurt
+Description=Bozkurt Güvenlik Duvarı açılış ekranı
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/bozkurt
+ScriptFile=/usr/share/plymouth/themes/bozkurt/bozkurt.script

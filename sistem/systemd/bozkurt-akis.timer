@@ -1,0 +1,10 @@
+[Unit]
+Description=Tehdit listeleri (4 saatte bir)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=4h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

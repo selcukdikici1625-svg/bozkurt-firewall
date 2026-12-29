@@ -1,0 +1,13 @@
+[Unit]
+Description=Bozkurt açılış işleri (yarım kalan onayı geri al, QoS)
+After=network-online.target bozkurt-duvar.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/usr/local/sbin/bozkurt auto-rollback
+ExecStart=-/etc/bozkurt/uretilen/qos.sh
+
+[Install]
+WantedBy=multi-user.target

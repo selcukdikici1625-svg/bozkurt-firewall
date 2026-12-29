@@ -1,0 +1,20 @@
+[Unit]
+Description=Bozkurt güvenlik duvarı kuralları
+DefaultDependencies=no
+After=local-fs.target systemd-modules-load.service systemd-sysctl.service
+Before=network-pre.target systemd-networkd.service sysinit.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Asıl kurallar yüklenemezse her şeyi kapatan, yalnız yönetim ağına açık kurallar yüklenir
+ExecStart=/bin/sh -c 'nft -f /etc/bozkurt/uretilen/bozkurt.nft || { logger -p auth.crit -t bozkurt "kurallar yuklenemedi, acil kip"; nft -f /etc/bozkurt/uretilen/acil.nft; }'
+ExecStart=-/bin/sh -c '[ ! -f /var/lib/bozkurt/feeds/tehdit.nft ] || nft -f /var/lib/bozkurt/feeds/tehdit.nft'
+# Yönlendirme ancak kurallar yüklendikten sonra açılır
+ExecStart=/sbin/sysctl -qw net.ipv4.ip_forward=1
+
+[Install]
+WantedBy=sysinit.target

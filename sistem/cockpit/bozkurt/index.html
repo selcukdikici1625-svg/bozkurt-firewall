@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bozkurt</title>
+<link rel="stylesheet" href="bozkurt.css">
+<script src="../base1/cockpit.js"></script>
+</head>
+<body>
+<header><img src="logo.png" alt=""><div><h1 id="ad">Bozkurt</h1><p id="alt">Yükleniyor</p></div>
+<nav><button data-s="ozet" class="secili">Özet</button><button data-s="kurallar">Kurallar</button><button data-s="ips">IPS</button><button data-s="ayar">Ayarlar</button></nav></header>
+<div id="onay" hidden>Uygulanan değişiklik onay bekliyor. Onaylamazsanız süre dolunca geri alınır.
+<button id="b-onayla">Onayla</button><button id="b-geri" class="ikincil">Geri al</button></div>
+<p id="ileti" role="status"></p>
+<main>
+<section id="ozet"><div id="kutular"></div>
+<h2>Arayüzler</h2><div class="t"><table id="t-ara"></table></div>
+<h2>Servisler</h2><div id="servisler"></div>
+<h2>Koruma</h2><div class="t"><table id="t-kor"></table></div></section>
+<section id="kurallar" hidden><h2>Kurallar</h2><p>Yukarıdan aşağıya okunur, ilk eşleşen uygulanır. Hiçbiri eşleşmezse trafik reddedilir.</p><div class="t"><table id="t-kur"></table></div></section>
+<section id="ips" hidden><h2>Son IPS alarmları</h2><div class="t"><table id="t-ips"></table></div></section>
+<section id="ayar" hidden><h2>Yapılandırma</h2><p>Kaydetmek denetler ama uygulamaz. Uyguladıktan sonra 5 dakika içinde onaylamazsanız eski hâline döner.</p>
+<textarea id="metin" spellcheck="false" aria-label="Yapılandırma"></textarea>
+<div><button id="b-kaydet" class="ikincil">Denetle ve kaydet</button><button id="b-uygula">Uygula (5 dk onaylı)</button><button id="b-at" class="ikincil">Değişiklikleri at</button></div></section>
+</main>
+<script src="bozkurt.js"></script>
+</body>
+</html>

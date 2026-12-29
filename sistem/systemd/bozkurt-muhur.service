@@ -1,0 +1,7 @@
+[Unit]
+Description=Bozkurt günlük kayıtlarını mühürle
+After=logrotate.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/bozkurt/muhurle.sh

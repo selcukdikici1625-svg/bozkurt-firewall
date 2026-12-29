@@ -1,0 +1,11 @@
+[Unit]
+Description=IPS imzaları (her gece)
+
+[Timer]
+OnCalendar=*-*-* 03:30
+OnBootSec=5min
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

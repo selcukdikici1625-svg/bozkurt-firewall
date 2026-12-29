@@ -1,0 +1,59 @@
+// Bozkurt açılış ekranı: ortada kurt, altında ilerleme çubuğu
+Window.SetBackgroundTopColor(0.027, 0.043, 0.078);
+Window.SetBackgroundBottomColor(0.105, 0.190, 0.310);
+
+ham = Image("logo.png");
+oran = Math.Min(1, (Window.GetHeight() * 0.55) / ham.GetHeight());
+kurt = ham.Scale(ham.GetWidth() * oran, ham.GetHeight() * oran);
+kx = Window.GetX() + Window.GetWidth() / 2;
+ky = Window.GetY() + Window.GetHeight() * 0.42;
+kurt_s = Sprite(kurt);
+kurt_s.SetPosition(kx - kurt.GetWidth() / 2, ky - kurt.GetHeight() / 2, 10);
+
+ad = Image("yazi.png");
+ad_s = Sprite(ad);
+ay = ky + kurt.GetHeight() / 2 + 20;
+ad_s.SetPosition(kx - ad.GetWidth() / 2, ay, 10);
+
+zemin = Image("cubuk-zemin.png");
+dolu = Image("cubuk.png");
+by = ay + ad.GetHeight() + 24;
+zemin_s = Sprite(zemin);
+zemin_s.SetPosition(kx - zemin.GetWidth() / 2, by, 10);
+dolu_s = Sprite();
+dolu_s.SetPosition(kx - zemin.GetWidth() / 2, by, 11);
+
+fun ilerleme(sure, oran) {
+  g = Math.Max(1, Math.Int(dolu.GetWidth() * oran));
+  dolu_s.SetImage(dolu.Scale(g, dolu.GetHeight()));
+}
+Plymouth.SetBootProgressFunction(ilerleme);
+
+// Nefes alan parlaklık
+sayac = 0;
+fun yenile() {
+  sayac++;
+  kurt_s.SetOpacity(0.88 + 0.12 * Math.Sin(sayac / 25));
+}
+Plymouth.SetRefreshFunction(yenile);
+
+// Disk şifresi sorulursa
+soru_s = Sprite(); nokta_s = Sprite();
+fun sifre(soru, adet) {
+  s = Image.Text(soru, 1, 1, 1);
+  soru_s.SetImage(s); soru_s.SetPosition(kx - s.GetWidth() / 2, by + 40, 20); soru_s.SetOpacity(1);
+  y = "";
+  for (i = 0; i < adet; i++) y += "* ";
+  n = Image.Text(y, 1, 0.8, 0.3);
+  nokta_s.SetImage(n); nokta_s.SetPosition(kx - n.GetWidth() / 2, by + 70, 20); nokta_s.SetOpacity(1);
+}
+Plymouth.SetDisplayPasswordFunction(sifre);
+fun olagan() { soru_s.SetOpacity(0); nokta_s.SetOpacity(0); }
+Plymouth.SetDisplayNormalFunction(olagan);
+
+ileti_s = Sprite();
+fun ileti(t) {
+  i = Image.Text(t, 0.7, 0.8, 0.9);
+  ileti_s.SetImage(i); ileti_s.SetPosition(kx - i.GetWidth() / 2, by + 110, 20);
+}
+Plymouth.SetMessageFunction(ileti);

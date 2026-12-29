@@ -1,0 +1,44 @@
+# Bütün özelliklerin açık olduğu sınama yapılandırması (gizli değerler sahtedir)
+system: {hostname: test-fw, domain: kurum.lan}
+zones:
+  dis: {external: true, services: [ping]}
+  yonetim: {services: [ssh, panel, dns, ntp, snmp, ping]}
+  personel: {services: [dns, ntp, ping]}
+  sunucu: {services: [dns]}
+  esleme: {}
+  vpn: {services: [dns, ping]}
+interfaces:
+  - {name: wan, device: wan0, zone: dis, address: 203.0.113.2/28, gateway: 203.0.113.1}
+  - {name: lan, device: bond0, bond: [lan0, lan1], mtu: 9000}
+  - {name: yonetim, device: mgmt0, zone: yonetim, address: 10.99.0.1/24}
+  - {name: es, device: ha0, zone: esleme, address: 10.98.0.1/30}
+  - {name: personel1, parent: lan, vlan: 11, zone: personel, address: 10.10.0.2/22, dhcp: {range: 10.10.0.20-10.10.3.250, reservations: [{mac: "aa:bb:cc:dd:ee:ff", ip: 10.10.0.15}]}}
+  - {name: sunucu, parent: lan, vlan: 50, zone: sunucu, address: 10.50.0.1/24}
+objects:
+  networks: {web: 10.50.0.10, grup: [web, 10.50.0.32/28, 10.50.0.40-10.50.0.60]}
+  services: {uyg: [tcp/8443, tcp/8444, web]}
+rules:
+  - {id: 5, name: mesai, from: personel, to: dis, service: https, action: permit, schedule: {days: [Monday, Friday], start: "08:00", end: "18:00"}}
+  - {id: 10, from: personel, to: sunucu, destination: grup, service: uyg, action: permit, log: true}
+  - {id: 20, from: vpn, to: sunucu, action: permit}
+  - {id: 30, from: any, to: any, service: telnet, action: reject}
+nat:
+  masquerade: [personel, sunucu]
+  pool: 203.0.113.3-203.0.113.5
+  port_forwards:
+    - {name: web, service: https, to: 10.50.0.10, to_port: 8443, source: [198.51.100.0/24]}
+    - {name: hairpin, external_ip: 203.0.113.6, service: web, to: 10.50.0.11}
+  static: [{external_ip: 203.0.113.7, internal_ip: 10.50.0.20}]
+routing:
+  static: [{network: 10.70.0.0/16, via: 10.50.0.254, metric: 50}]
+  ospf: {router_id: 10.99.0.1, networks: {10.50.0.0/24: 0}, passive: [personel1], key: SahteAnahtar1}
+  bgp: {asn: 64512, router_id: 10.99.0.1, networks: [203.0.113.0/28], neighbors: [{ip: 203.0.113.1, asn: 64496, password: SahteSifre-123456, accept: [0.0.0.0/0]}]}
+vpn:
+  sites: [{name: sube1, local_id: merkez.example.com, remote: 198.51.100.7, remote_id: sube1.example.com, psk: SahteOrtakAnahtar-0123456789, local_networks: [10.10.0.0/22], remote_networks: [10.101.0.0/24]}]
+  remote_access: {enabled: true, pool: 10.60.0.0/22, port: 443, routes: [10.50.0.0/24]}
+ips: {enabled: true, queues: 2, fail_open: true, block_domains: [ornek-yasak.com], block_protocols: [bittorrent-dht]}
+dns_filter: {forwarders: [{ip: 9.9.9.9, tls_name: dns.quad9.net}], internal: {ad.kurum.lan: [10.50.0.10]}, blocked: [reklam.example], allowed: [iyi.example]}
+threat: {feeds: ["https://www.spamhaus.org/drop/drop.txt"]}
+qos: {interface: wan, download_mbit: 1000, upload_mbit: 1000}
+logging: {remote_syslog: "10.50.0.5:514", netflow_collector: "10.50.0.5:2055", retention_days: 730}
+ha: {enabled: true, role: primary, interface: es, peer: 10.98.0.2, password: Sahte123, vips: {wan: 203.0.113.4/28, personel1: 10.10.0.1/22}}

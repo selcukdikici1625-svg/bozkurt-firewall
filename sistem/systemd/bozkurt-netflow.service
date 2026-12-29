@@ -1,0 +1,12 @@
+[Unit]
+Description=Bozkurt NetFlow v9 aktarımı
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/bozkurt/uretilen/netflow.env
+ExecStart=/usr/sbin/softflowd -d -i ${BZK_IF} -n ${BZK_HEDEF} -v 9 -p /run/bozkurt-netflow.pid -c /run/bozkurt-netflow.ctl
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

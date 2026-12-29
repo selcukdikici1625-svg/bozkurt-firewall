@@ -1,0 +1,76 @@
+# Bozkurt örnek yapılandırması: 4000 kullanıcı
+# setup.sh, @WAN@ gibi alanları kurulumda doldurur.
+system: {hostname: "@HOSTNAME@", domain: kurum.lan, timezone: Europe/Istanbul, ntp: [0.tr.pool.ntp.org, 1.tr.pool.ntp.org]}
+
+zones:
+  dis: {external: true, services: [], description: İnternet}
+  yonetim: {services: [ssh, panel, dns, ntp, snmp, ping], description: Yalnız yöneticiler}
+  sunucu: {services: [dns, ntp, ping], description: DMZ ve sunucular}
+  personel: {services: [dns, ntp, ping], description: Personel ağları (4 x /22 = 4088 adres)}
+  telefon: {services: [dns, ntp, ping], description: IP telefon}
+  misafir: {services: [dns, ntp], description: Misafir kablosuz}
+  vpn: {services: [dns, ping], description: Uzak kullanıcılar ve şubeler}
+
+interfaces:
+@ARAYUZLER@
+  - {name: personel1, parent: lan, vlan: 11, zone: personel, address: 10.10.0.1/22, dhcp: {range: 10.10.0.20-10.10.3.250}}
+  - {name: personel2, parent: lan, vlan: 12, zone: personel, address: 10.10.4.1/22, dhcp: {range: 10.10.4.20-10.10.7.250}}
+  - {name: personel3, parent: lan, vlan: 13, zone: personel, address: 10.10.8.1/22, dhcp: {range: 10.10.8.20-10.10.11.250}}
+  - {name: personel4, parent: lan, vlan: 14, zone: personel, address: 10.10.12.1/22, dhcp: {range: 10.10.12.20-10.10.15.250}}
+  - {name: telefon, parent: lan, vlan: 20, zone: telefon, address: 10.20.0.1/20, dhcp: {range: 10.20.0.20-10.20.15.250}}
+  - {name: misafir, parent: lan, vlan: 30, zone: misafir, address: 10.30.0.1/21, dhcp: {range: 10.30.0.20-10.30.7.250, lease: 3600}}
+  - {name: sunucu, parent: lan, vlan: 50, zone: sunucu, address: 10.50.0.1/24}
+
+objects:
+  networks:
+    ozel-aglar: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+    ic-sunucular: 10.50.0.0/24
+  services:
+    kurum-uygulama: [web, dns, ldap, kerberos, smb]
+
+rules:
+  - {id: 10, name: Yonetim her yere, from: yonetim, to: any, action: permit}
+  - {id: 20, name: Misafir ic aga giremez, from: misafir, to: any, destination: ozel-aglar, action: deny, log: true}
+  - {id: 30, name: QUIC kapali (IPS alan adini gorsun), from: [personel, misafir], to: dis, service: quic, action: reject}
+  - {id: 40, name: Dis DNS kapali, from: [personel, misafir, telefon], to: dis, service: [dns, dot], action: reject}
+  - {id: 50, name: Kullanicidan dogrudan SMTP kapali, from: [personel, misafir], to: dis, service: smtp, action: deny, log: true}
+  - {id: 100, name: Personel sunuculara, from: [personel, vpn], to: sunucu, destination: ic-sunucular, service: [kurum-uygulama, ping], action: permit}
+  - {id: 110, name: Personel internete, from: personel, to: dis, service: [web, submission, imap, ping], action: permit}
+  - {id: 120, name: Misafir internete, from: misafir, to: dis, service: web, action: permit}
+  - {id: 130, name: Telefon santrale, from: telefon, to: [sunucu, dis], service: [sip, rtp], action: permit}
+  - {id: 140, name: Sunucu guncellemeleri, from: sunucu, to: dis, service: [web, ntp, smtp], action: permit}
+
+nat:
+  masquerade: [yonetim, sunucu, personel, telefon, misafir]
+  # Birden çok dış IP varsa 4000 kullanıcı için havuz önerilir: pool: 203.0.113.10-203.0.113.13
+  port_forwards: []
+  # - {name: web, service: https, to: 10.50.0.10}
+  static: []
+
+routing: {static: []}
+
+vpn:
+  sites: []
+  # - {name: sube1, local_id: merkez.kurum.gov.tr, remote: 198.51.100.7, remote_id: sube1.kurum.gov.tr, psk: EN-AZ-20-KARAKTER-RASTGELE,
+  #    local_networks: [10.10.0.0/20], remote_networks: [10.101.0.0/24]}
+  remote_access: {enabled: false, pool: 10.60.0.0/22, port: 443, max_clients: 800, routes: [10.50.0.0/24]}
+
+ips: {enabled: @IPS@, queues: @KUYRUK@, fail_open: true, block_domains: [], block_protocols: [bittorrent-dht]}
+
+dns_filter:
+  forwarders: [{ip: 9.9.9.9, tls_name: dns.quad9.net}, {ip: 149.112.112.112, tls_name: dns.quad9.net}]
+  # Active Directory alanı varsa: internal: {kurum.lan: [10.50.0.10]}
+  internal: {}
+  blocked: []
+  allowed: []
+  feeds: ["https://www.usom.gov.tr/url-list.txt"]
+
+threat:
+  feeds: ["https://www.spamhaus.org/drop/drop.txt", "https://rules.emergingthreats.net/fwrules/emerging-Block-IPs.txt"]
+  syn_per_second: 200
+  max_connections_per_host: 3000
+  ssh_per_minute: 10
+
+logging: {retention_days: 730}
+qos: {}
+ha: {enabled: false}

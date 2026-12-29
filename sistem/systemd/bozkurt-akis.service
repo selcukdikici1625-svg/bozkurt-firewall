@@ -1,0 +1,7 @@
+[Unit]
+Description=Bozkurt tehdit listelerini güncelle
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bozkurt feeds-update

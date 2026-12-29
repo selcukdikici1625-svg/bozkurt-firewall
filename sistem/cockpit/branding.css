@@ -1,0 +1,4 @@
+/* Bozkurt giriş ekranı */
+body.login-pf { background: linear-gradient(#070b14, #12233b 60%, #2a4566) !important; }
+#badge { width: 150px; height: 164px; background: url("bozkurt.png") center / contain no-repeat; }
+#brand::before { content: "BOZKURT Güvenlik Duvarı"; font-weight: 700; }

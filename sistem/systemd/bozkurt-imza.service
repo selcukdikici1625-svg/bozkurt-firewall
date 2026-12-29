@@ -1,0 +1,7 @@
+[Unit]
+Description=Bozkurt IPS imzalarını güncelle
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/suricata-update --no-test --drop-conf /etc/bozkurt/drop.conf --reload-command "/usr/bin/systemctl try-reload-or-restart suricata"
