@@ -29,6 +29,12 @@ function ciz(d) {
     tablo("t-ara", [["Ad"], ["Aygıt"], ["Bölge"], ["Adres"], ["Durum"], ["Gelen", "sayi"], ["Giden", "sayi"]],
         d.arayuzler.map(i => [i.ad, i.aygit, i.bolge, i.adres, { m: i.durum === "up" ? "Bağlı" : "Bağlı değil", s: i.durum === "up" ? "iyi" : "kotu" }, bayt(i.rx), bayt(i.tx)]));
     $("servisler").replaceChildren(...d.servisler.map(x => { const e = el("span", x.ad + ": "); const k = { active: ["çalışıyor", "iyi"], failed: ["HATA", "kotu"] }[x.durum] || ["kapalı", "soluk"]; e.append(el("b", k[0], k[1])); return e; }));
+    const z = d.damga, tarih = s => new Date(s * 1000).toLocaleString("tr-TR");
+    $("d-durum").textContent = (z.acik ? `Açık (${z.saglayici === "kamusm" ? "Kamu SM" : "RFC 3161"})` : "Kapalı. Açmak için Ayarlar bölümünde logging.timestamp") +
+        `\nSon damga: ${z.son ? tarih(z.son) : "yok"}, toplam ${sayi(z.adet)}` + (z.bakiye != null ? `, kalan kontör ${sayi(z.bakiye)}` : "") +
+        (z.acik && z.bekliyor ? "\nDamga bekleyen kayıt var" : "") + (z.acik && !z.kok ? "\nKök sertifika tanımlı değil" : "") + (z.hata ? `\nSon hata: ${z.hata}` : "");
+    $("d-durum").className = z.hata ? "kotu" : z.acik ? "" : "soluk";
+    $("b-damgala").disabled = !z.acik;
     tablo("t-kor", [["Koruma"], ["Düşürülen paket", "sayi"]], Object.entries(d.koruma).map(([a, b]) => [a, sayi(b)]), "Sayaç yok");
     tablo("t-kur", [["No"], ["Ad", "uzun"], ["İşlem"], ["İsabet", "sayi"]],
         d.kurallar.map(r => [r.id, r.ad + (r.kapali ? " (kapalı)" : ""), { m: { permit: "İzin", deny: "Engelle", reject: "Reddet" }[r.islem], s: r.islem === "permit" ? "iyi" : "kotu" }, sayi(r.paket)]));
@@ -40,7 +46,7 @@ const yenile = () => calistir(["status", "--json"]).then(x => ciz(JSON.parse(x))
 const metniAl = () => calistir(["candidate-get"]).then(x => { $("metin").value = x; }).catch(e => ileti(e.message, true));
 async function is(dugme, f, tamam) {
     dugme.disabled = true;
-    try { await f(); ileti(tamam); } catch (e) { ileti(e.message || String(e), true); }
+    try { const c = await f(); ileti(tamam || c); } catch (e) { ileti(e.message || String(e), true); }
     dugme.disabled = false; yenile();
 }
 document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
@@ -53,4 +59,6 @@ $("b-uygula").addEventListener("click", e => is(e.target, async () => { await ca
 $("b-at").addEventListener("click", e => is(e.target, async () => { await calistir(["discard"]); await metniAl(); }, "Değişiklikler atıldı."));
 $("b-onayla").addEventListener("click", e => is(e.target, () => calistir(["confirm"]), "Onaylandı."));
 $("b-geri").addEventListener("click", e => is(e.target, async () => { await calistir(["rollback"]); await metniAl(); }, "Geri alındı."));
+$("b-damgala").addEventListener("click", e => is(e.target, () => calistir(["timestamp", "now"])));
+$("b-dogrula").addEventListener("click", e => is(e.target, () => calistir(["timestamp", "verify"])));
 yenile(); setInterval(yenile, 10000);

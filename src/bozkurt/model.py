@@ -417,7 +417,7 @@ class Model:
             sart(q.get("interface") in [i["name"] for i in self.arayuzler(True)], "qos.interface dış arayüz olmalı")
             tam(q.get("download_mbit"), 1, 100000, "qos"), tam(q.get("upload_mbit"), 1, 100000, "qos")
         g = c["logging"]
-        anahtar(g, ("remote_syslog", "netflow_collector", "retention_days", "timestamp_url"), "logging")
+        anahtar(g, ("remote_syslog", "netflow_collector", "retention_days", "timestamp_url", "timestamp"), "logging")
         tam(g.get("retention_days", 730), 1, 3650, "logging.retention_days")
         for k in ("remote_syslog", "netflow_collector"):
             if g.get(k):
@@ -425,6 +425,20 @@ class Model:
                 adres4(a, f"logging.{k}")
                 sart(p.isdigit() and 0 < int(p) < 65536, f"logging.{k} 'ip:port' olmalı")
         sart(not g.get("timestamp_url") or re.fullmatch(r"https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._/-]*)?", str(g["timestamp_url"])), "logging.timestamp_url geçersiz")
+        z = g.get("timestamp") or {}
+        anahtar(z, ("enabled", "provider", "url", "username", "auth"), "logging.timestamp")
+        if z:
+            sart(z.get("provider") in ("kamusm", "rfc3161"), "logging.timestamp.provider kamusm ya da rfc3161 olmalı")
+            sart("url" not in z or re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._/-]*)?", str(z["url"])), "logging.timestamp.url geçersiz")
+            if z["provider"] == "kamusm":
+                sart("auth" not in z, "logging.timestamp.auth Kamu SM ile kullanılmaz")
+                sart(re.fullmatch(r"\d{1,12}", str(z.get("username", ""))), "logging.timestamp.username Kamu SM müşteri numarası olmalı")
+            else:
+                sart(z.get("url"), "logging.timestamp.url gerekli")
+                sart(z.get("auth", "none") in ("none", "basic", "cert"), "logging.timestamp.auth none, basic ya da cert olmalı")
+                if z.get("auth") == "basic":
+                    sart(str(z["url"]).startswith("https://"), "logging.timestamp: parola yalnız https adresine gönderilir")
+                    sart(re.fullmatch(r"[A-Za-z0-9._@+-]{1,64}", str(z.get("username", ""))), "logging.timestamp.username geçersiz")
         h = c["ha"]
         anahtar(h, ("enabled", "role", "interface", "peer", "password", "vips"), "ha")
         if h.get("enabled"):

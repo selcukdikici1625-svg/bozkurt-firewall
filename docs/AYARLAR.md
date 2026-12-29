@@ -54,7 +54,7 @@ ha: {enabled: true, role: primary, interface: esleme, peer: 10.98.0.2, password:
 - `/var/log/bozkurt/duvar.log`: reddedilen trafik
 - Mührü denetleme: `sudo /usr/local/lib/bozkurt/muhurle.sh --dogrula`
 
-Mühür aynı makinededir; root yetkisi olan biri bütün zinciri yeniden yazabilir. Kayıtları `logging.remote_syslog` ile başka bir sunucuya da gönderin.
+Mühür aynı makinededir; zaman damgası açık değilse root yetkisi olan biri bütün zinciri yeniden yazabilir. [Zaman damgasını](KILAVUZ.md#8-zaman-damgası) açın ve kayıtları `logging.remote_syslog` ile başka bir sunucuya da gönderin.
 
 ## Kurulumu geri alma
 

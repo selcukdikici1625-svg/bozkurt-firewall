@@ -550,9 +550,16 @@ def chrony(m):
     return URETILDI + "".join(f"server {x} iburst\n" for x in n) + f"driftfile /var/lib/chrony/chrony.drift\nmakestep 1.0 3\nrtcsync\n{izin}"
 
 
+KAYITLAR = (("dhcp", '$programname startswith "kea-dhcp4" or $syslogfacility-text == "local6"'),
+            ("vpn", '$programname startswith "ocserv" or $programname startswith "charon"'),
+            ("yonetim", '$programname == "bozkurt" or $programname startswith "sshd" or $programname startswith "cockpit"'))
+
+
 def rsyslog(m):
     u = m.c["logging"].get("remote_syslog")
     s = URETILDI + ':msg, contains, "BZK-" action(type="omfile" file="/var/log/bozkurt/duvar.log" fileCreateMode="0640")\n'
+    for ad, kosul in KAYITLAR:
+        s += f'if {kosul} then action(type="omfile" file="/var/log/bozkurt/{ad}.log" fileCreateMode="0640")\n'
     if u:
         a, _, p = str(u).partition(":")
         s += f'*.* action(type="omfwd" target="{a}" port="{p}" protocol="tcp" queue.type="LinkedList" queue.size="100000" queue.filename="bozkurt" queue.maxDiskSpace="1g" queue.saveOnShutdown="on" action.resumeRetryCount="-1")\n'
@@ -569,8 +576,9 @@ def logrotate(m):
   missingok
   notifempty
 """
-    return URETILDI + f"""/var/log/bozkurt/duvar.log {{
+    return URETILDI + f"""/var/log/bozkurt/duvar.log /var/log/bozkurt/dhcp.log /var/log/bozkurt/vpn.log /var/log/bozkurt/yonetim.log {{
 {ortak}  create 0640
+  sharedscripts
   postrotate
     systemctl kill -s HUP rsyslog.service 2>/dev/null || true
   endscript

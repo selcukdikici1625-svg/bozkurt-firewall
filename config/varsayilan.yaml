@@ -71,6 +71,10 @@ threat:
   max_connections_per_host: 3000
   ssh_per_minute: 10
 
-logging: {retention_days: 730}
+logging:
+  retention_days: 730
+  # Zaman damgası. Parola buraya yazılmaz: komut satırında 'timestamp password'
+  # Kamu SM için: {enabled: true, provider: kamusm, username: 12345}
+  timestamp: {}
 qos: {}
 ha: {enabled: false}

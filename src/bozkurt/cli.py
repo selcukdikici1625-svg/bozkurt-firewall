@@ -1,6 +1,7 @@
 """Cisco IOS/ASA alışkanlığına yakın komut satırı. IOS ile birebir uyumlu değildir."""
 import cmd
 import datetime
+import getpass
 import json
 import os
 import pathlib
@@ -8,7 +9,7 @@ import re
 import shlex
 import subprocess
 import sys
-from . import SURUM, model, motor
+from . import SURUM, damga, model, motor
 
 GIZLE = re.compile(r"((?:psk|password|key): )([^,}\n]+)")
 KISA = {"sh": "show", "conf": "configure", "wr": "write", "ex": "exit", "int": "interfaces", "run": "running-config", "acc": "access-list"}
@@ -50,7 +51,7 @@ SHOW = {
     "version": "Sürüm ve çalışma süresi", "running-config": "Çalışan yapılandırma (şifreler gizli)", "candidate-config": "Henüz uygulanmamış yapılandırma",
     "diff": "Çalışan ile aday arasındaki fark", "interfaces": "Arayüzler", "zones": "Bölgeler", "access-list": "Kurallar ve isabet sayıları", "nat": "NAT kuralları",
     "conn": "Oturum tablosu [ip]", "route": "Yönlendirme tablosu", "ospf": "OSPF komşuları", "bgp": "BGP özeti", "vpn": "VPN oturumları", "failover": "Yedeklilik durumu",
-    "ips": "Son IPS alarmları", "threat-detection": "Koruma sayaçları", "dhcp": "DHCP kiraları", "arp": "ARP tablosu", "services": "Servis durumu", "logging": "Son kayıtlar", "history": "Önceki yapılandırmalar",
+    "ips": "Son IPS alarmları", "threat-detection": "Koruma sayaçları", "dhcp": "DHCP kiraları", "arp": "ARP tablosu", "services": "Servis durumu", "logging": "Son kayıtlar", "timestamp": "Zaman damgası durumu", "history": "Önceki yapılandırmalar",
 }
 
 
@@ -203,6 +204,16 @@ class Ortak(cmd.Cmd):
     def s_logging(self, a):
         dis("tail", "-n", "40", "/var/log/bozkurt/duvar.log")
 
+    def s_timestamp(self, a):
+        o = damga.ozet()
+        print(f"Zaman damgası: {'açık, sağlayıcı ' + o['saglayici'] if o['acik'] else 'KAPALI (açmak için logging.timestamp)'}")
+        print("Son damga:", datetime.datetime.fromtimestamp(o["son"]).strftime("%d.%m.%Y %H:%M:%S") if o["son"] else "yok", f"| toplam: {o['adet']}")
+        print("Bekleyen kayıt:", "var" if o["bekliyor"] else "yok", "| kök sertifika:", "tanımlı" if o["kok"] else "TANIMLI DEĞİL")
+        if o["bakiye"] is not None:
+            print("Son bilinen kontör:", o["bakiye"])
+        if o["hata"]:
+            print("SON HATA:", o["hata"])
+
     def s_history(self, a):
         for p in sorted(motor.GECMIS.glob("*.yaml"), reverse=True):
             print(p.stem)
@@ -312,6 +323,30 @@ class Ana(Ortak):
         if len(p) != 2 or p[0] not in ("add", "delete") or not model.eslesir(model.AD, p[1]):
             raise model.Hata("Kullanım: vpn-user add|delete <ad>")
         dis("ocpasswd", "-c", "/etc/ocserv/ocpasswd", *(["-d"] if p[0] == "delete" else []), p[1])
+
+    def do_timestamp(self, a):
+        """timestamp now|verify|credit|password|export <YYYYAAGG> <YYYYAAGG>   Zaman damgası al, doğrula, kontör sor, parola gir, kayıt paketi çıkar"""
+        p = a.split() or [""]
+        if p[0] == "now":
+            motor.calistir("/usr/local/lib/bozkurt/muhurle.sh", sure=3600)
+            print(damga.damgala(elle=True))
+        elif p[0] == "verify":
+            sag, s = damga.hepsini_dogrula()
+            if not sag:
+                raise model.Hata("\n".join(s + ["SONUÇ: SORUN VAR"]))
+            print("\n".join(s + ["SONUÇ: SAĞLAM"]))
+        elif p[0] == "credit":
+            print("Kalan kontör:", damga.bakiye())
+        elif p[0] == "password":
+            x = getpass.getpass("Zaman damgası parolası: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
+            if not x or not x.isprintable():
+                raise model.Hata("Parola boş ya da geçersiz")
+            motor.yaz(damga.SIFRE, x + "\n", 0o600)
+            print("Parola kaydedildi.")
+        elif p[0] == "export" and len(p) == 3:
+            print("Paket hazır:", damga.paket(p[1], p[2]))
+        else:
+            raise model.Hata("Kullanım: timestamp now|verify|credit|password|export <YYYYAAGG> <YYYYAAGG>")
 
     def do_update(self, a):
         """update feeds|ips                   Tehdit listelerini ya da IPS imzalarını güncelle"""
@@ -468,6 +503,8 @@ def main():
             print("Aday geçerli ve kaydedildi.")
         elif a == ["auto-rollback"]:
             motor.geri_al(otomatik=True)
+        elif a == ["damga-dene"]:            # zamanlayıcı
+            print(damga.damgala())
         elif a == ["feeds-update"]:
             from . import akis
             akis.guncelle()

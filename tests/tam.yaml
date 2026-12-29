@@ -40,5 +40,5 @@ ips: {enabled: true, queues: 2, fail_open: true, block_domains: [ornek-yasak.com
 dns_filter: {forwarders: [{ip: 9.9.9.9, tls_name: dns.quad9.net}], internal: {ad.kurum.lan: [10.50.0.10]}, blocked: [reklam.example], allowed: [iyi.example]}
 threat: {feeds: ["https://www.spamhaus.org/drop/drop.txt"]}
 qos: {interface: wan, download_mbit: 1000, upload_mbit: 1000}
-logging: {remote_syslog: "10.50.0.5:514", netflow_collector: "10.50.0.5:2055", retention_days: 730}
+logging: {remote_syslog: "10.50.0.5:514", netflow_collector: "10.50.0.5:2055", retention_days: 730, timestamp: {enabled: true, provider: kamusm, username: 12345}}
 ha: {enabled: true, role: primary, interface: es, peer: 10.98.0.2, password: Sahte123, vips: {wan: 203.0.113.4/28, personel1: 10.10.0.1/22}}

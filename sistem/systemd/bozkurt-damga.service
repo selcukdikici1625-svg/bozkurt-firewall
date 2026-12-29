@@ -1,0 +1,7 @@
+[Unit]
+Description=Bozkurt bekleyen zaman damgasını al
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bozkurt damga-dene

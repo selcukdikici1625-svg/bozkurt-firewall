@@ -2,7 +2,7 @@
 
 # Bozkurt Güvenlik Duvarı: Kullanım Kılavuzu
 
-Sürüm 1.0.0
+Sürüm 1.1.0
 
 1. [Nasıl çalışır?](#1-nasıl-çalışır)
 2. [Hazırlık](#2-hazırlık)
@@ -11,10 +11,11 @@ Sürüm 1.0.0
 5. [Web paneli](#5-web-paneli)
 6. [Komut satırı](#6-komut-satırı)
 7. [Sık yapılan işler](#7-sık-yapılan-işler)
-8. [Hazır gelen kurallar](#8-hazır-gelen-kurallar)
-9. [Bakım ve yedekleme](#9-bakım-ve-yedekleme)
-10. [Sorun giderme](#10-sorun-giderme)
-11. [Bütün dosyalar](#11-bütün-dosyalar)
+8. [Zaman damgası](#8-zaman-damgası)
+9. [Hazır gelen kurallar](#9-hazır-gelen-kurallar)
+10. [Bakım ve yedekleme](#10-bakım-ve-yedekleme)
+11. [Sorun giderme](#11-sorun-giderme)
+12. [Bütün dosyalar](#12-bütün-dosyalar)
 
 > Yazılım Ubuntu 24.04 tabanlı bir sanal makinede denendi, gerçek Debian 13 üzerinde henüz denenmedi. İlk kurulumu boş bir test makinesinde yapın. Denenen ve denenmeyen özellikler [README](../README.md#neler-denendi) içindedir.
 
@@ -108,7 +109,7 @@ Kullanıcı `admin`, ilk şifre `Bu+374584`. **Bu şifre internette herkese aç�
 3. Personel VLAN'ından bir bilgisayarla internete çıkın.
 4. `packet-tracer misafir tcp 10.30.0.50 10.50.0.10 443` sonucu `DENY` olmalı.
 5. Adresleri, VLAN'ları ve kuralları kurumunuza göre düzenleyin.
-6. Ayarı yedekleyin ([bölüm 9](#9-bakım-ve-yedekleme)).
+6. Ayarı yedekleyin ([bölüm 10](#10-bakım-ve-yedekleme)).
 
 ## 5. Web paneli
 
@@ -120,7 +121,7 @@ Soldaki menüden **Bozkurt** sayfasını açın. "Durum okunamadı" yazarsa üst
 
 | Sekme | İçerik |
 |---|---|
-| Özet | Oturum, işlemci, bellek, kartlar, servisler, koruma sayaçları |
+| Özet | Oturum, işlemci, bellek, kartlar, servisler, zaman damgası, koruma sayaçları |
 | Kurallar | Kurallar ve kaç bağlantıya uydukları |
 | IPS | Son saldırı alarmları |
 | Ayarlar | Bütün yapılandırma |
@@ -141,6 +142,7 @@ SSH ile girince `bozkurt#` satırı gelir. Linux kabuğuna geçmek için `exit` 
 | `ping`, `traceroute <hedef>` | Bağlantı denemesi |
 | `clear conn <ip>` | Bir adresin açık oturumlarını keser |
 | `vpn-user add\|delete <ad>` | Uzak erişim kullanıcısı |
+| `timestamp ...` | Zaman damgası, [bölüm 8](#8-zaman-damgası) |
 | `update feeds\|ips` | Tehdit listelerini ya da saldırı imzalarını yeniler |
 | `commit confirm <dakika>` | Adayı süreli uygular |
 | `confirm` | Süreli değişikliği kalıcı yapar |
@@ -150,7 +152,7 @@ SSH ile girince `bozkurt#` satırı gelir. Linux kabuğuna geçmek için `exit` 
 | `configure terminal` | Ayar kipine girer |
 | `reload` | Makineyi yeniden başlatır |
 
-`show` konuları: `version`, `running-config`, `candidate-config`, `diff`, `interfaces`, `zones`, `access-list`, `nat`, `conn [ip]`, `route`, `ospf`, `bgp`, `vpn`, `failover`, `ips`, `threat-detection`, `dhcp`, `arp`, `services`, `logging`, `history`.
+`show` konuları: `version`, `running-config`, `candidate-config`, `diff`, `interfaces`, `zones`, `access-list`, `nat`, `conn [ip]`, `route`, `ospf`, `bgp`, `vpn`, `failover`, `ips`, `threat-detection`, `dhcp`, `arp`, `services`, `logging`, `timestamp`, `history`.
 
 ### Ayar kipi
 
@@ -234,7 +236,65 @@ sudo systemctl start snmpd
 
 IPsec, uzak kullanıcı VPN'i, Active Directory, iki duvarlı yedeklilik ve saatli kurallar: [AYARLAR.md](AYARLAR.md)
 
-## 8. Hazır gelen kurallar
+## 8. Zaman damgası
+
+Her gece döndürülen kayıtların özetleri bir zincire eklenir. Damga bu zincire alınır; tek damga o güne kadarki bütün kayıtları kapsar. Sunucuya kayıtlarınız değil, yalnız 32 baytlık bir özet gider. Kurulumda kapalı gelir, çünkü bir sağlayıcı hesabı gerekir.
+
+### Kamu SM ile açma
+
+1. Kamu SM'den zaman damgası hizmeti alın. Müşteri numarası ve parola verilir.
+2. Ayarlar bölümünde `logging` satırını düzenleyip uygulayın:
+
+   ```yaml
+   logging: {retention_days: 730, timestamp: {enabled: true, provider: kamusm, username: 12345}}
+   ```
+
+3. Parolayı komut satırında girin. Ayar dosyasına ve yedeklere yazılmaz:
+
+   ```text
+   timestamp password
+   ```
+
+4. Sağlayıcının kök sertifikasını (PEM, varsa alt kökle aynı dosyada) kendi sitesinden indirip `/etc/bozkurt/damga-kok.pem` olarak kaydedin. Bu dosya yoksa damga alınır, ama **kimin verdiği denetlenemez**.
+5. `timestamp credit` ile bağlantıyı, ertesi gün `show timestamp` ile ilk damgayı denetleyin.
+
+Günde bir damga alınır, yılda yaklaşık 365 kontör gider. Kontör 30'un altına inince sistem kaydına uyarı düşer.
+
+> Kamu SM'ye özgü kimlik bölümü, resmî belgeden değil açık kaynak istemcilerden öğrenilerek yazıldı ve gerçek Kamu SM sunucusunda **henüz denenmedi**. Varsayılan adres şifresiz `http` kullanır; parola açık gitmez ama uzun ve başka yerde kullanılmayan bir parola seçin.
+
+### Başka bir sağlayıcı
+
+RFC 3161 destekleyen her sunucu kullanılabilir. Adresi ve giriş yöntemini sağlayıcınızdan alın:
+
+```yaml
+# Kimliksiz
+timestamp: {enabled: true, provider: rfc3161, url: "http://damga.example/tsr"}
+# Kullanıcı adı ve parola (yalnız https)
+timestamp: {enabled: true, provider: rfc3161, url: "https://damga.example/tsr", auth: basic, username: kurum}
+# İstemci sertifikası: sertifika ve anahtar /etc/bozkurt/damga-istemci.pem içinde
+timestamp: {enabled: true, provider: rfc3161, url: "https://damga.example/tsr", auth: cert}
+```
+
+Yurt dışındaki ücretsiz sunucular denemek için uygundur. Resmî kullanımda hangi sağlayıcının geçerli olduğunu hukuk biriminize sorun.
+
+### Komutlar
+
+| Komut | İşi |
+|---|---|
+| `show timestamp` | Son damga, bekleyen kayıt, son hata |
+| `timestamp now` | Bekleyen kayıt varsa hemen damga alır |
+| `timestamp verify` | Bütün kayıtları, zinciri ve damgaları denetler |
+| `timestamp credit` | Kamu SM kontörünü sorar |
+| `timestamp password` | Parolayı kaydeder |
+| `timestamp export 20270101 20270115` | O günlerin kayıtlarını, zinciri ve damgayı ev dizininize paketler (resmî talep için) |
+
+Panelde **Özet** sekmesinde de durum, **Şimdi damgala** ve **Doğrula** düğmeleri vardır.
+
+Sunucuya ulaşılamazsa saatte bir yeniden denenir. Sunucu yanıt verir ama damga geçersizse, boşuna kontör harcanmasın diye otomatik deneme durur; nedeni `show timestamp` gösterir, düzeltince `timestamp now` yazın. Geçersiz yanıt `/var/log/bozkurt/damga-gecersiz.tsr` olarak saklanır.
+
+**Mühürlenen kayıtlar:** NAT oturumları, DHCP (hangi adres hangi cihazdaydı), VPN, yönetici girişleri ve reddedilen trafik. Günün kaydı gece mühürlendiği için o gün henüz korunmaz.
+
+## 9. Hazır gelen kurallar
 
 | No | Kimden | Nereye | Ne | İşlem |
 |---|---|---|---|---|
@@ -249,9 +309,9 @@ IPsec, uzak kullanıcı VPN'i, Active Directory, iki duvarlı yedeklilik ve saat
 | 130 | telefon | sunucu, dis | SIP, RTP | izin |
 | 140 | sunucu | dis | web, ntp, smtp | izin |
 
-## 9. Bakım ve yedekleme
+## 10. Bakım ve yedekleme
 
-Kendiliğinden yapılanlar: tehdit listeleri 4 saatte bir, saldırı imzaları her gece 03:30 sonrasında, kayıt mührü her gece 01:00'de, Debian güvenlik güncellemeleri günlük. Çekirdek güncellemesi için makineyi siz yeniden başlatırsınız.
+Kendiliğinden yapılanlar: tehdit listeleri 4 saatte bir, saldırı imzaları her gece 03:30 sonrasında, kayıt mührü ve zaman damgası her gece 01:00'de, Debian güvenlik güncellemeleri günlük. Çekirdek güncellemesi için makineyi siz yeniden başlatırsınız.
 
 **Yedek alma** (Linux kabuğunda). Dosyada VPN şifreleri bulunur, güvenli yerde saklayın.
 
@@ -267,7 +327,7 @@ sudo bozkurt commit confirm 5
 sudo bozkurt confirm
 ```
 
-VPN kullanıcıları ve sertifikası bu dosyada değildir; `/etc/ocserv` klasörünü de yedekleyin.
+VPN kullanıcıları ve sertifikası bu dosyada değildir; `/etc/ocserv` klasörünü ve `/etc/bozkurt/damga*` dosyalarını da yedekleyin.
 
 **Bozkurt'u güncelleme.** Ayarlarınız ve şifreniz korunur; kart sorularına aynı yanıtları verin.
 
@@ -281,12 +341,16 @@ cd bozkurt-firewall && git pull && sudo ./setup.sh && sudo reboot
 |---|---|
 | `/var/log/bozkurt/oturum.log` | NAT oturumları (5651 için temel kayıt) |
 | `/var/log/bozkurt/duvar.log` | Reddedilen ve `log` işaretli bağlantılar |
+| `/var/log/bozkurt/dhcp.log` | Hangi adres hangi cihaza verildi |
+| `/var/log/bozkurt/vpn.log` | VPN bağlantıları |
+| `/var/log/bozkurt/yonetim.log` | Yönetici girişleri ve ayar değişiklikleri |
+| `/var/log/bozkurt/muhur-<tarih>.zincir`, `.tsr` | Damgalanan zincir ve zaman damgası |
 | `/var/log/bozkurt/muhur.zincir` | Kayıtların SHA-256 zinciri |
 | `/var/log/suricata/eve.json` | Saldırı denetimi olayları |
 
 Mührü denetleme: `sudo /usr/local/lib/bozkurt/muhurle.sh --dogrula`
 
-## 10. Sorun giderme
+## 11. Sorun giderme
 
 | Belirti | Ne yapmalı? |
 |---|---|
@@ -299,6 +363,7 @@ Mührü denetleme: `sudo /usr/local/lib/bozkurt/muhurle.sh --dogrula`
 | Yanlış ayar uygulandı | `rollback` |
 | `commit` hata veriyor | Hiçbir şey değişmemiştir; iletide hangi programın neyi reddettiği yazar |
 | "Onay bekleyen bir değişiklik var" | `confirm` ya da `rollback` |
+| Zaman damgası alınmıyor | `show timestamp` son hatayı gösterir. "could not be authenticated": müşteri no ya da parola yanlış |
 | Bir servis `failed` | Linux kabuğunda `sudo systemctl status <servis>` ve `sudo journalctl -u <servis> -n 50` |
 
 **admin şifresi unutuldu.** Makinenin başında, GRUB menüsünde `e` tuşuna basın, `linux` ile başlayan satırın sonuna `init=/bin/bash` ekleyip Ctrl+X ile açın. Sonra:
@@ -314,7 +379,7 @@ Makineye elle erişebilen herkes bunu yapabilir; duvarı kilitli kabinde tutun.
 
 **Kurallar yüklenemezse** duvar acil kipe geçer: bütün geçiş kapanır, yalnız yönetim ağından SSH ve panel çalışır.
 
-## 11. Bütün dosyalar
+## 12. Bütün dosyalar
 
 ### Depodaki dosyalar
 
@@ -336,6 +401,7 @@ Makineye elle erişebilen herkes bunu yapabilir; duvarı kilitli kabinde tutun.
 | [render.py](../src/bozkurt/render.py) | Ayardan nftables, Suricata, DNS, DHCP, VPN dosyalarını üretir |
 | [motor.py](../src/bozkurt/motor.py) | Uygulama, süreli onay, geri alma, durum bilgisi |
 | [akis.py](../src/bozkurt/akis.py) | Tehdit listelerini indirir ve süzer |
+| [damga.py](../src/bozkurt/damga.py) | Zaman damgası alma, doğrulama, kayıt paketi |
 | [cli.py](../src/bozkurt/cli.py) | Komut satırı |
 | **sistem/betik** | |
 | [ha-durum.sh](../sistem/betik/ha-durum.sh) | Yedek duvar devreye girince oturumları ve DHCP'yi devralır |
@@ -351,6 +417,7 @@ Makineye elle erişebilen herkes bunu yapabilir; duvarı kilitli kabinde tutun.
 | [bozkurt-akis.service](../sistem/systemd/bozkurt-akis.service), [.timer](../sistem/systemd/bozkurt-akis.timer) | Tehdit listesi güncellemesi |
 | [bozkurt-imza.service](../sistem/systemd/bozkurt-imza.service), [.timer](../sistem/systemd/bozkurt-imza.timer) | Saldırı imzası güncellemesi |
 | [bozkurt-muhur.service](../sistem/systemd/bozkurt-muhur.service), [.timer](../sistem/systemd/bozkurt-muhur.timer) | Gecelik kayıt mührü |
+| [bozkurt-damga.service](../sistem/systemd/bozkurt-damga.service), [.timer](../sistem/systemd/bozkurt-damga.timer) | Alınamayan damgayı saatte bir yeniden dener |
 | [bozkurt-netflow.service](../sistem/systemd/bozkurt-netflow.service) | NetFlow aktarımı |
 | [suricata.conf](../sistem/systemd/suricata.conf) | Suricata'yı engelleyen (IPS) kipte çalıştırır |
 | **sistem** | |
@@ -365,6 +432,7 @@ Makineye elle erişebilen herkes bunu yapabilir; duvarı kilitli kabinde tutun.
 | **tests** | |
 | [test_model.py](../tests/test_model.py) | Ayar denetimi testleri |
 | [ag_testi.py](../tests/ag_testi.py) | Gerçek trafikle kural testi |
+| [damga_testi.py](../tests/damga_testi.py) | Zaman damgası testi (yerel sahte sunucuyla) |
 | [tam.yaml](../tests/tam.yaml) | Bütün özellikleri açık örnek; içindeki şifreler sahtedir |
 
 ### Kurulumdan sonra makinedeki dosyalar
@@ -374,6 +442,7 @@ Makineye elle erişebilen herkes bunu yapabilir; duvarı kilitli kabinde tutun.
 | `/etc/bozkurt/calisan.yaml` | Geçerli ayar; **yedeklenecek dosya** |
 | `/etc/bozkurt/aday.yaml` | Uygulanmamış değişiklik |
 | `/etc/bozkurt/uretilen/` | Üretilen kurallar (elle değiştirmeyin) |
+| `/etc/bozkurt/damga.sifre`, `damga-kok.pem` | Zaman damgası parolası ve sağlayıcının kök sertifikası |
 | `/etc/bozkurt/drop.conf` | Engellenecek imza grupları; `setup.sh` yeniden çalışınca ilk hâline döner |
 | `/var/lib/bozkurt/gecmis/` | Son 50 ayar |
 | `/usr/local/sbin/bozkurt` | Komut |

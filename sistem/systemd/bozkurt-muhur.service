@@ -5,3 +5,4 @@ After=logrotate.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/lib/bozkurt/muhurle.sh
+ExecStart=-/usr/local/sbin/bozkurt damga-dene

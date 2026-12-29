@@ -86,6 +86,7 @@ Cisco'nun yazılımı kapalıdır ve kopyalanamaz. Aşağıdakiler aynı işi g�
 | QoS | CAKE | Var |
 | VLAN, LACP, DHCP sunucu | systemd-networkd, Kea | Var |
 | SYN seli, bağlantı sınırı, uRPF | nftables | Var |
+| Zaman damgalı kayıt | SHA-256 zinciri + RFC 3161 | Var |
 | NetFlow, Syslog, SNMPv3 | softflowd, rsyslog, snmpd | Var |
 | TLS şifre çözme, AMP/sandbox | | **Yok** |
 | ISE / TrustSec, 802.1X | | **Yok** |
@@ -118,11 +119,13 @@ Sanal makinede çalıştığı görülenler:
 - Onaylanmayan değişikliğin kendiliğinden geri alınması
 - 25 gerçek trafik denemesi: `sudo python3 tests/ag_testi.py`
 
-Yalnız ayar dosyası denetlenen, uçtan uca denenmeyenler: karşı uçla IPsec ve AnyConnect bağlantısı, OSPF/BGP komşuluğu, iki makineli yedeklilik, NetFlow, listelerin internetten inmesi, web panelinin Cockpit içinde kullanımı, 4000 kullanıcılık yük.
+- Kayıtların mühürlenmesi, zaman damgası alma, doğrulama ve kayıt paketi (yerel sınama sunucusuyla)
+
+Yalnız ayar dosyası denetlenen, uçtan uca denenmeyenler: gerçek Kamu SM sunucusu, karşı uçla IPsec ve AnyConnect bağlantısı, OSPF/BGP komşuluğu, iki makineli yedeklilik, NetFlow, listelerin internetten inmesi, web panelinin Cockpit içinde kullanımı, 4000 kullanıcılık yük.
 
 ## Kamu kurumları için
 
-- **5651:** NAT oturumları adres ve saatle yazılır, 730 gün saklanır, her gece SHA-256 zinciriyle mühürlenir. Zaman damgası için `logging.timestamp_url` gerekir. Yasal yeterliliği kurumunuzun hukuk ve bilgi işlem birimi değerlendirmelidir.
+- **5651:** NAT oturumları adres ve saatle yazılır, 730 gün saklanır, her gece SHA-256 zinciriyle mühürlenir. DHCP, VPN ve yönetici kayıtları da mühürlenir. [Zaman damgası](docs/KILAVUZ.md#8-zaman-damgası) Kamu SM ya da RFC 3161 destekleyen başka bir sağlayıcıdan alınır; hesap gerektiği için kapalı gelir. Yasal yeterliliği kurumunuzun hukuk ve bilgi işlem birimi değerlendirmelidir.
 - **Belge:** Bu yazılımın Common Criteria, TSE ya da benzeri bir güvenlik belgesi yoktur. Şartname isteyebilir; önceden bakın.
 - **Destek:** Üretici desteği yoktur. Canlıya almadan önce bağımsız sızma testi yaptırın.
 

@@ -17,7 +17,6 @@ CALISAN, ADAY = ETC / "calisan.yaml", ETC / "aday.yaml"
 VAR = pathlib.Path("/var/lib/bozkurt")
 GECMIS, AKIS = VAR / "gecmis", VAR / "feeds"
 BEKLEYEN = VAR / "onay-bekliyor"
-KILIT = VAR / "kilit"
 ALAN_DIZIN = pathlib.Path("/etc/unbound/bozkurt")      # AppArmor, unbound'a yalnız /etc/unbound altını okutur
 SERVIS = {"frr": "FRR yönlendirme", "unbound": "DNS", "kea-dhcp4-server": "DHCP", "strongswan": "IPsec VPN", "ocserv": "Uzak erişim VPN",
           "suricata": "IPS", "keepalived": "Yedeklilik (VRRP)", "conntrackd": "Oturum eşleme", "ulogd2": "Oturum kaydı", "chrony": "Saat", "bozkurt-netflow": "NetFlow", "snmpd": "SNMP"}
@@ -53,9 +52,12 @@ def yaz(yol, icerik, izin=0o600):
 
 
 class Kilit:
+    def __init__(self, ad="kilit"):
+        self.yol = VAR / ad
+
     def __enter__(self):
         VAR.mkdir(parents=True, exist_ok=True)
-        self.f = open(KILIT, "w")
+        self.f = open(self.yol, "w")
         try:
             fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
@@ -327,6 +329,7 @@ def ips_alarmlari(n=20):
 
 
 def durum():
+    from . import damga
     m = model.Model(model.oku(CALISAN.read_text()))
     mem = dict(re.findall(r"^(\w+):\s+(\d+)", _oku("/proc/meminfo", ""), re.M))
     s = sayaclar()
@@ -340,4 +343,4 @@ def durum():
             "servisler": [{"ad": a, "durum": (calistir("systemctl", "is-active", k)[1] or "bilinmiyor").splitlines()[0]} for k, a in SERVIS.items()],
             "kurallar": [{"id": r["id"], "ad": r.get("name", ""), "islem": r["action"], "kapali": bool(r.get("disabled")), "paket": s.get(f"kural:{r['id']}", [0, 0])[0]} for r in m.c["rules"]],
             "koruma": {k: v[0] for k, v in s.items() if not k.startswith(("kural:", "pf:"))},
-            "alarmlar": ips_alarmlari(), "onay_bekliyor": BEKLEYEN.exists(), "aday_var": ADAY.exists()}
+            "alarmlar": ips_alarmlari(), "damga": damga.ozet(), "onay_bekliyor": BEKLEYEN.exists(), "aday_var": ADAY.exists()}

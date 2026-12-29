@@ -1,0 +1,9 @@
+[Unit]
+Description=Alınamayan zaman damgasını saatte bir yeniden dene
+
+[Timer]
+OnCalendar=*-*-* *:20
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
