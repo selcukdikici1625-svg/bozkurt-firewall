@@ -167,6 +167,6 @@ Cisco, IOS, ASA, AnyConnect ve Firepower, Cisco Systems'in markalarıdır. Bu pr
 
 ## Makale (ön baskı)
 
-Selçuk Dikici, *Bozkurt: An Integrated Open-Source Firewall with Transactional Configuration and Verifiable Logs*, 30 Aralık 2026: [PDF, İngilizce](docs/preprint-firewall.pdf)
+Selçuk Dikici, *Bozkurt: An Integrated Open-Source Firewall with Transactional Configuration and Verifiable Logs*, 30 Aralık 2026: [PDF, İngilizce](docs/preprint-firewall.pdf) · DOI: [10.5281/zenodo.25772421](https://doi.org/10.5281/zenodo.25772421)
 
 Hakem değerlendirmesinden geçmemiştir. Claude (Anthropic) desteğiyle hazırlanmıştır.
