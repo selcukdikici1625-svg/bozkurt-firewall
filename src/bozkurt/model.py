@@ -16,6 +16,12 @@ AD = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 AYGIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$")
 ALAN = re.compile(r"^(?=.{1,253}$)([A-Za-z0-9_]([A-Za-z0-9_-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 GIZLI = re.compile(r"^[\x21\x23-\x5b\x5d-\x7e]{12,128}$")   # boşluk, tırnak ve ters bölü yok
+KISI = re.compile(r"^[^\W_][\w .@-]{0,63}$")            # kullanıcı ve grup adı
+TELEFON = re.compile(r"^\+?\d{10,14}$")
+EPOSTA = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{3,200}$")
+OLAYLAR = {"ihlal": "Yasak alana erişim denemesi", "saldiri": "Saldırı engellendi", "hat": "İnternet hattı", "servis": "Servis arızası",
+           "giris": "Başarısız yönetici girişleri", "ayar": "Ayar değişikliği", "damga": "Zaman damgası", "kaynak": "Disk ya da oturum tablosu doluyor"}
+KANALLAR = ("panel", "email", "sms")
 SAAT = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 GUNLER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -31,7 +37,9 @@ SERVISLER = {
 # Bir bölgenin duvarın KENDİSİNE erişebileceği servisler
 YEREL = {"ssh": "tcp/22", "panel": "tcp/9090", "dns": ["udp/53", "tcp/53"], "ntp": "udp/123", "snmp": "udp/161", "ping": "icmp"}
 
-KOK = {"system", "interfaces", "zones", "objects", "rules", "nat", "routing", "vpn", "ips", "dns_filter", "threat", "qos", "ha", "logging"}
+PORTAL_IP = "10.255.255.1"
+
+KOK = {"system", "interfaces", "zones", "objects", "rules", "nat", "routing", "vpn", "ips", "dns_filter", "threat", "qos", "ha", "logging", "users", "alerts"}
 
 
 def oku(metin):
@@ -223,7 +231,7 @@ class Model:
                 (self.aglar if tur == "networks" else self.servisler)(v, f"objects.{tur}.{ad}")
         gorulen = set()
         for r in c["rules"]:
-            anahtar(r, ("id", "name", "from", "to", "source", "destination", "service", "action", "log", "schedule", "disabled"), "rules")
+            anahtar(r, ("id", "name", "from", "to", "source", "destination", "service", "action", "log", "schedule", "disabled", "users", "groups", "alert"), "rules")
             yer = f"kural {r.get('id')}"
             tam(r.get("id"), 1, 999999, "rules.id")
             sart(r["id"] not in gorulen, f"{yer}: numara iki kez kullanılmış")
@@ -236,6 +244,11 @@ class Model:
             self.aglar(r.get("source", "any"), yer)
             self.aglar(r.get("destination", "any"), yer)
             self.servisler(r.get("service", "any"), yer)
+            for k in ("users", "groups"):
+                for v in liste(r.get(k)):
+                    sart(eslesir(KISI, v), f"{yer}: {k} geçersiz: {v}")
+            if r.get("users") or r.get("groups"):
+                sart(c["users"].get("enabled"), f"{yer}: kullanıcı/grup kuralı için users.enabled: true olmalı")
             z = r.get("schedule")
             if z:
                 anahtar(z, ("days", "start", "end"), yer)
@@ -255,7 +268,7 @@ class Model:
         c, adlar, aygitlar, agler = self.c, set(), set(), []
         sart(c["interfaces"], "en az bir arayüz gerekli")
         for i in c["interfaces"]:
-            anahtar(i, ("name", "device", "parent", "vlan", "zone", "address", "gateway", "bond", "mtu", "dhcp", "description"), "interfaces")
+            anahtar(i, ("name", "device", "parent", "vlan", "zone", "address", "gateway", "bond", "mtu", "dhcp", "description", "metric", "check"), "interfaces")
             yer = f"arayüz {i.get('name')}"
             sart(eslesir(AD, i.get("name")), f"{yer}: ad geçersiz")
             sart(i["name"] not in adlar, f"{yer}: ad iki kez kullanılmış")
@@ -270,6 +283,11 @@ class Model:
             for b in liste(i.get("bond")):
                 sart(eslesir(AYGIT, b) and b not in aygitlar, f"{yer}: bond üyesi geçersiz: {b}")
                 aygitlar.add(b)
+            if "metric" in i or "check" in i:
+                sart(i.get("zone") in c["zones"] and self.dis_mi(i["zone"]), f"{yer}: metric ve check yalnız dış hatlarda kullanılır")
+                tam(i.get("metric", 100), 1, 9999, yer)
+                for q in liste(i.get("check")):
+                    adres4(q, yer)
             if "mtu" in i:
                 tam(i["mtu"], 1280, 9216, yer)
             if i.get("zone"):
@@ -309,6 +327,7 @@ class Model:
             sart(z in self.c["zones"] and not self.dis_mi(z), f"nat.masquerade: geçersiz bölge {z}")
         if n.get("pool"):
             p = str(n["pool"]).split("-")
+            sart(len(self.arayuzler(True)) == 1, "nat.pool birden çok internet hattıyla kullanılamaz")
             sart(len(p) <= 2 and int(adres4(p[0], "nat.pool")) <= int(adres4(p[-1], "nat.pool")), "nat.pool geçersiz")
         adlar = set()
         for p in liste(n.get("port_forwards")):
@@ -452,6 +471,75 @@ class Model:
                 sart(k in ad, f"ha.vips: arayüz yok: {k}")
                 arayuz4(v, "ha.vips")
 
+        self._kullanici_denetle()
+
+    def _kullanici_denetle(self):
+        u, a = self.c["users"], self.c["alerts"]
+        anahtar(u, ("enabled", "login_zones", "exempt", "session_hours", "portal_name", "portal_ip", "directory", "agents", "monitoring", "warning"), "users")
+        for z in liste(u.get("login_zones")):
+            sart(z in self.c["zones"] and not self.dis_mi(z), f"users.login_zones: geçersiz bölge {z}")
+        tam(u.get("session_hours", 9), 1, 168, "users.session_hours")
+        sart(eslesir(AD, u.get("portal_name", "giris")), "users.portal_name geçersiz")
+        p = adres4(u.get("portal_ip", PORTAL_IP), "users.portal_ip")
+        for i in self.arayuzler():
+            sart(i["address"] == "dhcp" or p not in ip.IPv4Interface(i["address"]).network, "users.portal_ip hiçbir ağın içinde olmamalı")
+        if liste(u.get("exempt")):
+            self.aglar(u["exempt"], "users.exempt")
+        for q in liste(u.get("agents")):
+            adres4(q, "users.agents")
+        d = u.get("directory") or {}
+        anahtar(d, ("type", "servers", "base", "bind_user", "security"), "users.directory")
+        if d:
+            sart(d.get("type") in ("ad", "ldap"), "users.directory.type ad ya da ldap olmalı")
+            sart(liste(d.get("servers")) and all(eslesir(ALAN, str(q)) for q in liste(d["servers"])), "users.directory.servers geçersiz")
+            sart(re.fullmatch(r"[A-Za-z]+=[^,\n]+(,[A-Za-z]+=[^,\n]+)*", str(d.get("base"))), "users.directory.base geçersiz (örnek DC=kurum,DC=lan)")
+            sart(re.fullmatch(r"[^\n]{1,200}", str(d.get("bind_user", ""))), "users.directory.bind_user gerekli")
+            sart(d.get("security", "ldaps") in ("ldaps", "starttls"), "users.directory.security ldaps ya da starttls olmalı (şifresiz bağlantı desteklenmez)")
+        z = u.get("monitoring") or {}
+        anahtar(z, ("enabled", "retention_days"), "users.monitoring")
+        tam(z.get("retention_days", 90), 1, 730, "users.monitoring.retention_days")
+        w = u.get("warning") or {}
+        anahtar(w, ("enabled", "title", "message", "contact"), "users.warning")
+        for k in ("title", "message", "contact"):
+            sart(isinstance(w.get(k, ""), str) and len(w.get(k, "")) <= 1000, f"users.warning.{k} en çok 1000 karakter olmalı")
+        anahtar(a, ("email", "sms", "events", "cooldown_minutes"), "alerts")
+        tam(a.get("cooldown_minutes", 30), 1, 1440, "alerts.cooldown_minutes")
+        m = a.get("email") or {}
+        anahtar(m, ("server", "port", "security", "username", "from", "to"), "alerts.email")
+        if m:
+            sart(eslesir(ALAN, str(m.get("server"))), "alerts.email.server geçersiz")
+            tam(m.get("port", 587), 1, 65535, "alerts.email.port")
+            sart(m.get("security", "starttls") in ("starttls", "ssl", "none"), "alerts.email.security starttls, ssl ya da none olmalı")
+            sart(not (m.get("security") == "none" and m.get("username")), "alerts.email: parola şifresiz bağlantıda kullanılamaz")
+            sart(re.fullmatch(r"[^\s\"\\]{0,200}", str(m.get("username", ""))), "alerts.email.username geçersiz")
+            sart(liste(m.get("to")) and all(eslesir(EPOSTA, q) for q in [m.get("from")] + liste(m["to"])), "alerts.email from/to geçersiz")
+        s = a.get("sms") or {}
+        anahtar(s, ("provider", "username", "header", "url", "to"), "alerts.sms")
+        if s:
+            sart(s.get("provider") in ("netgsm", "http"), "alerts.sms.provider netgsm ya da http olmalı")
+            sart(liste(s.get("to")) and all(TELEFON.match(str(q)) for q in liste(s["to"])), "alerts.sms.to telefon numarası olmalı (tırnak içinde)")
+            if s["provider"] == "netgsm":
+                sart(re.fullmatch(r"[\w.@-]{3,40}", str(s.get("username", ""))) and re.fullmatch(r"[\w .-]{3,20}", str(s.get("header", ""))), "alerts.sms: username ve onaylı header gerekli")
+            else:
+                sart(re.fullmatch(r"https://[A-Za-z0-9.:-]+/[^\s\"\\]*", str(s.get("url", ""))) and "{telefon}" in s["url"] and "{mesaj}" in s["url"], "alerts.sms.url https olmalı; {telefon} ve {mesaj} içermeli")
+        v = a.get("events") or {}
+        anahtar(v, OLAYLAR, "alerts.events")
+        for k, q in v.items():
+            sart(all(x in KANALLAR for x in liste(q)), f"alerts.events.{k}: panel, email, sms olabilir")
+
+    def portal(self):
+        """Giriş ya da uyarı sayfası gerekiyorsa portal adresi"""
+        u = self.c["users"]
+        return str(u.get("portal_ip", PORTAL_IP)) if u.get("enabled") or (u.get("warning") or {}).get("enabled") else None
+
+    def portal_adi(self):
+        return f"{self.c['users'].get('portal_name', 'giris')}.{self.c['system'].get('domain', 'yerel.lan')}"
+
+    def kimlikler(self):
+        """Kurallarda adı geçen (kullanıcılar, gruplar), küçük harfle"""
+        t = [{str(x).lower() for r in self.c["rules"] if not r.get("disabled") for x in liste(r.get(k))} for k in ("users", "groups")]
+        return sorted(t[0]), sorted(t[1])
+
     def agin_arayuzu(self, adr):
         for i in self.arayuzler():
             if i["address"] != "dhcp" and adr in ip.IPv4Interface(i["address"]).network:
@@ -475,7 +563,7 @@ class Model:
             return self.agin_arayuzu(ip.IPv4Address(s["via"]))["zone"]
         return next(z for z in self.c["zones"] if self.dis_mi(z))
 
-    def izle(self, kaynak_bolge, proto, src, dst, port=0, an=None):
+    def izle(self, kaynak_bolge, proto, src, dst, port=0, an=None, kullanici=None, gruplar=()):
         """(karar, adımlar). Kural sırasını nftables ile aynı biçimde değerlendirir."""
         sart(kaynak_bolge in self.c["zones"], f"tanımsız bölge: {kaynak_bolge}")
         s, d = adres4(src, "kaynak"), adres4(dst, "hedef")
@@ -499,6 +587,10 @@ class Model:
             return ("permit" if acik else "deny"), adim
         hz = self.hedef_bolge(d)
         adim.append(f"2 YÖNLENDİR hedef bölge={hz}")
+        u = self.c["users"]
+        if u.get("enabled") and kaynak_bolge in liste(u.get("login_zones")) and self.dis_mi(hz) and not kullanici and not (liste(u.get("exempt")) and icinde(s, self.aglar(u["exempt"], ""))):
+            adim.append("3 KİMLİK    giriş yapılmamış -> giriş sayfasına yönlendirilir")
+            return "deny", adim
         for r in self.c["rules"]:
             if r.get("disabled"):
                 continue
@@ -506,6 +598,11 @@ class Model:
                 continue
             if not (icinde(s, self.aglar(r.get("source", "any"), "")) and icinde(d, self.aglar(r.get("destination", "any"), "")) and servis(self.servisler(r.get("service", "any"), ""), port)):
                 continue
+            if r.get("users") or r.get("groups"):
+                ad = {str(x).lower() for x in liste(r.get("users"))}, {str(x).lower() for x in liste(r.get("groups"))}
+                if not ((kullanici or "").lower() in ad[0] or ad[1] & {g.lower() for g in gruplar}):
+                    adim.append(f"  kural {r['id']} başka kullanıcılar için, atlandı")
+                    continue
             z = r.get("schedule")
             if z and an:
                 if (z.get("days") and GUNLER[an.weekday()] not in liste(z["days"])) or ("start" in z and not z["start"] <= an.strftime("%H:%M") < z["end"]):

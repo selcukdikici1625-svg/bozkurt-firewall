@@ -1,0 +1,50 @@
+# Hazır kural örnekleri. Panelde Kurallar > Örnekten ekle, komut satırında: rule-template add <id>
+# Eklenince aday ayara yazılır; değerleri kurumunuza göre düzenleyip uygulayın.
+- {id: mesai-internet, category: Zaman, title: Mesai saatinde internet, description: Hafta içi 08.00-18.00 web erişimi,
+   rule: {from: personel, to: dis, service: web, action: permit, schedule: {days: [Monday, Tuesday, Wednesday, Thursday, Friday], start: "08:00", end: "18:00"}}}
+- {id: gece-kapat, category: Zaman, title: Gece internet kapali, description: 00.00-06.00 arası personel internete çıkamaz,
+   rule: {from: personel, to: dis, action: deny, log: true, schedule: {start: "00:00", end: "06:00"}}}
+- {id: grup-internet, category: Kullanıcı ve grup, title: Bilgi islem grubu tam internet, description: Yalnız Bilgi Islem grubu her servise çıkar (users.enabled gerekir),
+   rule: {from: personel, to: dis, action: permit, groups: [Bilgi Islem]}}
+- {id: grup-muhasebe, category: Kullanıcı ve grup, title: Muhasebe grubu SQL sunucusuna, description: Yalnız Muhasebe grubu muhasebe veritabanına ulaşır,
+   objects: {networks: {muhasebe-sunucu: 10.50.0.30}}, rule: {from: [personel, vpn], to: sunucu, destination: muhasebe-sunucu, service: mssql, action: permit, groups: [Muhasebe]}}
+- {id: kullanici-engelle, category: Kullanıcı ve grup, title: Bir kullanicinin interneti kapali, description: Adı yazılan kullanıcı internete çıkamaz ve yönetici uyarılır,
+   rule: {from: any, to: dis, action: reject, users: [ornek.kullanici], alert: true}}
+- {id: stajyer-kisit, category: Kullanıcı ve grup, title: Stajyerler sunuculara giremez, description: Deneme yapılırsa yöneticiye uyarı gider,
+   rule: {from: any, to: sunucu, action: reject, groups: [Stajyerler], alert: true}}
+- {id: yasak-bolge, category: Koruma, title: Personel yonetim agina giremez, description: Deneme ihlal olarak kaydedilir ve bildirilir,
+   rule: {from: [personel, misafir, telefon], to: yonetim, action: deny, alert: true}}
+- {id: smb-disari, category: Koruma, title: SMB internete kapali, description: Fidye yazılımı ve parola özeti sızıntısına karşı,
+   rule: {from: any, to: dis, service: smb, action: deny, alert: true}}
+- {id: telnet-ftp, category: Koruma, title: Telnet ve FTP kapali, description: Şifresiz eski protokoller,
+   rule: {from: any, to: any, service: [telnet, ftp], action: reject, log: true}}
+- {id: rdp-disari, category: Koruma, title: Disariya uzak masaustu kapali, description: Personelin dış makinelere RDP bağlantısı,
+   rule: {from: [personel, misafir], to: dis, service: rdp, action: deny, alert: true}}
+- {id: tor-portlari, category: Koruma, title: Tor ve vekil portlari kapali, description: Süzgeci atlatmada sık kullanılan portlar,
+   rule: {from: [personel, misafir], to: dis, service: [tcp/1080, tcp/3128, tcp/8118, tcp/9001, tcp/9030, tcp/9050], action: deny, alert: true}}
+- {id: vpn-atlatma, category: Koruma, title: Kisisel VPN kapali, description: "OpenVPN, WireGuard, PPTP, L2TP ve IPsec ile süzgeci atlatma",
+   rule: {from: [personel, misafir], to: dis, service: [udp/1194, tcp/1194, udp/51820, tcp/1723, udp/1701, udp/500, udp/4500], action: deny, alert: true}}
+- {id: ntp-ic, category: Koruma, title: Dis saat sunuculari kapali, description: Herkes duvarın saatini kullansın,
+   rule: {from: [personel, misafir, telefon], to: dis, service: ntp, action: reject}}
+- {id: whatsapp-web, category: Uygulama, title: Goruntulu gorusme UDP, description: "Teams, Zoom ve Meet görüşmeleri için UDP",
+   rule: {from: personel, to: dis, service: [udp/3478-3481, udp/8801-8810, udp/19302-19309], action: permit}}
+- {id: eposta-istemci, category: Uygulama, title: E-posta programi, description: "Outlook, Thunderbird için IMAP ve SMTP gönderimi",
+   rule: {from: personel, to: dis, service: [imap, submission], action: permit}}
+- {id: ad-sunucu, category: Sunucu, title: Etki alani denetleyicisine erisim, description: Domain'e bağlı bilgisayarların gereksindiği portlar,
+   objects: {networks: {etki-alani-sunucu: 10.50.0.10}}, rule: {from: [personel, vpn], to: sunucu, destination: etki-alani-sunucu, service: [dns, kerberos, ldap, smb, ntp, tcp/135, tcp/464, udp/464, tcp/3268-3269, tcp/49152-65535], action: permit}}
+- {id: dosya-sunucu, category: Sunucu, title: Dosya sunucusu, description: Personelin dosya paylaşımına erişimi,
+   objects: {networks: {dosya-sunucu: 10.50.0.20}}, rule: {from: personel, to: sunucu, destination: dosya-sunucu, service: smb, action: permit}}
+- {id: yazici, category: Sunucu, title: Yazicilar, description: "Yazdırma portları (IPP, RAW, LPD)",
+   objects: {networks: {yazicilar: 10.50.0.200-10.50.0.250}}, rule: {from: personel, to: sunucu, destination: yazicilar, service: [tcp/631, tcp/9100, tcp/515], action: permit}}
+- {id: uygulama-db, category: Sunucu, title: Veritabani yalniz sunuculardan, description: Kullanıcıların veritabanına doğrudan bağlanmasını engeller,
+   rule: {from: [personel, misafir, vpn], to: sunucu, service: [mssql, mysql, postgres], action: deny, alert: true}}
+- {id: sunucu-cikis, category: Sunucu, title: Sunucular yalniz guncelleme sitesine, description: Sunucuların internete çıkışını tek adresle sınırlar; adresi değiştirin,
+   objects: {networks: {guncelleme-sunucu: 203.0.113.80}}, rule: {from: sunucu, to: dis, destination: guncelleme-sunucu, service: https, action: permit}}
+- {id: sube, category: VPN, title: Subeden sunuculara, description: IPsec ile bağlı şubenin web uygulamasına erişimi,
+   objects: {networks: {sube-agi: 10.101.0.0/24}}, rule: {from: vpn, to: sunucu, source: sube-agi, service: web, action: permit}}
+- {id: vpn-rdp, category: VPN, title: Uzaktan calisan kendi bilgisayarina, description: VPN kullanıcılarının iş bilgisayarına uzak masaüstü,
+   rule: {from: vpn, to: personel, service: rdp, action: permit, log: true}}
+- {id: misafir-dar, category: Misafir, title: Misafir yalniz web, description: Misafirin web dışındaki her çıkışı kapalı,
+   rule: {from: misafir, to: dis, service: web, action: permit}}
+- {id: kamera, category: Misafir, title: Tek cihazin interneti kapali, description: "Kamera, yazıcı gibi cihazların dışarı çıkmasını engeller; adresi değiştirin",
+   objects: {networks: {kameralar: 10.10.3.200-10.10.3.250}}, rule: {from: personel, to: dis, source: kameralar, action: deny}}

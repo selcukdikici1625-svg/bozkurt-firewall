@@ -1,4 +1,5 @@
 """Doğrulanmış modelden servis yapılandırmalarını üretir. Dosya yazmaz, komut çalıştırmaz."""
+import hashlib
 import ipaddress as ip
 import json
 from .model import YEREL, liste, port_coz
@@ -33,6 +34,11 @@ def _portlar(sv):
     return c
 
 
+def kume_adi(tur, ad):
+    """Kullanıcı (u) ya da grup (g) için nft küme adı"""
+    return f"{tur}_{hashlib.sha256(ad.lower().encode()).hexdigest()[:14]}"
+
+
 def nftables(m):
     c, v = m.c, m.c["vpn"]
     t = c["threat"]
@@ -52,6 +58,8 @@ def nftables(m):
          "  set syn_sayac { type ipv4_addr; size 131072; flags dynamic,timeout; timeout 1m; }",
          "  set ssh_sayac { type ipv4_addr; size 65535; flags dynamic,timeout; timeout 5m; }",
          "  set baglanti_sayac { type ipv4_addr; size 131072; flags dynamic; }",
+         *(["  set oturumlu { type ipv4_addr; size 131072; flags timeout; }"] if m.portal() else []),
+         *(f"  set {kume_adi(t, a)} {{ type ipv4_addr; size 65535; flags timeout; }}" for t, k in zip("ug", m.kimlikler()) for a in k),
          "  chain koruma {", "    type filter hook prerouting priority mangle; policy accept;",
          '    iifname "lo" accept',
          '    ct state invalid counter drop comment "gecersiz-paket"',
@@ -93,6 +101,9 @@ def nftables(m):
         o.append(f'    iifname {D} meta l4proto esp accept')
     if ra.get("enabled"):
         o.append(f'    iifname {D} meta l4proto {{ tcp, udp }} th dport {ra.get("port", 443)} accept')
+    P = ifs(icz) if m.portal() else None
+    if P:
+        o.append(f'    iifname {P} tcp dport {{ 8080, 8443 }} ct status dnat accept')
     for z, a in c["zones"].items():
         f = ifs([z])
         if not f:
@@ -116,6 +127,11 @@ def nftables(m):
         k = m.aglar(p.get("source", "any"), "")
         for e in _portlar(sorted(set(sv))):
             o.append(f'    ct status dnat {"ip saddr " + _kume(k) + " " if k else ""}ip daddr {p["to"]} {e} counter accept comment "pf:{p["name"]}"')
+    u = c["users"]
+    L = ifs(liste(u.get("login_zones"))) if u.get("enabled") else None
+    muaf = f"ip saddr != {_kume(m.aglar(u['exempt'], ''))} " if L and liste(u.get("exempt")) else ""
+    if L:
+        o.append(f'    iifname {L} oifname {D} ip saddr != @oturumlu {muaf}counter reject with icmpx admin-prohibited comment "giris-yapilmamis"')
     for r in c["rules"]:
         if r.get("disabled"):
             continue
@@ -139,9 +155,10 @@ def nftables(m):
         if "start" in z:
             b.append(f'meta hour "{z["start"]}"-"{z["end"]}"')
         karar = {"permit": "accept", "deny": "drop", "reject": "reject with icmpx admin-prohibited"}[r["action"]]
-        for e in _portlar(m.servisler(r.get("service", "any"), "")):
-            es = " ".join(b + ([e] if e else []))
-            if r.get("log"):
+        kim = [f"ip saddr @{kume_adi(t, a)}" for t, k in (("u", "users"), ("g", "groups")) for a in liste(r.get(k))]
+        for e, w in ((e, w) for e in _portlar(m.servisler(r.get("service", "any"), "")) for w in kim or [""]):
+            es = " ".join(b + [x for x in (w, e) if x])
+            if r.get("log") or r.get("alert"):
                 o.append(f'    {es} limit rate 50/second log prefix "BZK-K{r["id"]}-{r["action"].upper()} "')
             o.append(f'    {es} counter {karar} comment "kural:{r["id"]}"')
     o += ['    limit rate 20/second log prefix "BZK-RET "', '    counter comment "ortuk-ret"', "  }"]
@@ -157,6 +174,11 @@ def nftables(m):
               "    meta mark & 0x1 == 0x1 ct mark set ct mark | 0x1", "  }"]
     # ---- NAT
     o += ["  chain nat_giris {", "    type nat hook prerouting priority dstnat; policy accept;"]
+    if P:
+        for a, b in ((80, 8080), (443, 8443)):
+            o.append(f"    iifname {P} ip daddr {m.portal()} tcp dport {a} redirect to :{b}")
+    if L:
+        o.append(f"    iifname {L} ip saddr != @oturumlu {muaf}ip daddr != {{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 }} tcp dport 80 redirect to :8080")
     for p in liste(c["nat"].get("port_forwards")):
         h = f'ip daddr {p["external_ip"]}' if p.get("external_ip") else f"iifname {D} fib daddr type local"
         k = m.aglar(p.get("source", "any"), "")
@@ -196,9 +218,17 @@ table inet bozkurt {{
 """
 
 
+def hat_onceligi(m, i):
+    """Küçük olan tercih edilir; yazılmamışsa dosyadaki sıra geçerlidir"""
+    return i.get("metric", 100 * (1 + [x["name"] for x in m.arayuzler(True)].index(i["name"])))
+
+
 def networkd(m):
     c, d = m.c, {}
     P = "/etc/systemd/network/"
+    if m.portal():
+        d[f"{P}10-bozkurt-portal.netdev"] = f"{URETILDI}[NetDev]\nName=bzkportal\nKind=dummy\n"
+        d[f"{P}20-bozkurt-portal.network"] = f"{URETILDI}[Match]\nName=bzkportal\n\n[Network]\nAddress={m.portal()}/32\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n"
     vlanlar = {}
     for i in c["interfaces"]:
         if "vlan" in i:
@@ -217,12 +247,12 @@ def networkd(m):
         s += "[Network]\nIPv6AcceptRA=no\nLinkLocalAddressing=no\nLLMNR=no\nMulticastDNS=no\n"
         s += "".join(f"VLAN={x}\n" for x in vlanlar.get(i["name"], []))
         if i.get("address") == "dhcp":
-            s += "DHCP=ipv4\n\n[DHCPv4]\nUseDNS=no\nUseNTP=no\nUseHostname=no\n"
+            s += "DHCP=ipv4\n\n[DHCPv4]\nUseDNS=no\nUseNTP=no\nUseHostname=no\n" + (f"RouteMetric={hat_onceligi(m, i)}\n" if m.dis_mi(i["zone"]) else "")
         elif i.get("address"):
             s += f"Address={i['address']}\n"
-            if i.get("gateway"):
-                s += f"Gateway={i['gateway']}\n"
             s += "ConfigureWithoutCarrier=yes\n"
+            if i.get("gateway"):
+                s += f"\n[Route]\nGateway={i['gateway']}\n" + (f"Metric={hat_onceligi(m, i)}\n" if m.dis_mi(i["zone"]) else "")
         for r in liste(c["routing"].get("static")):
             if m.agin_arayuzu(ip.IPv4Address(r["via"])) is i:
                 s += f"\n[Route]\nDestination={r['network']}\nGateway={r['via']}\n" + (f"Metric={r['metric']}\n" if "metric" in r else "")
@@ -314,6 +344,7 @@ def unbound(m):
   outgoing-range: 4096
   num-queries-per-thread: 2048
   prefetch: yes
+  log-local-actions: yes
   hide-identity: yes
   hide-version: yes
   harden-glue: yes
@@ -331,7 +362,12 @@ def unbound(m):
         s += f'  private-domain: "{a}"\n  domain-insecure: "{a}"\n'
     izin = {x.lower() for x in liste(d.get("allowed"))}
     s += "".join(f'  local-zone: "{a}." transparent\n' for a in sorted(izin))
-    s += "".join(f'  local-zone: "{a.lower()}." always_nxdomain\n' for a in liste(d.get("blocked")) if a.lower() not in izin)
+    P = m.portal()
+    for a in liste(d.get("blocked")):
+        if a.lower() not in izin:       # uyarı sayfası açıksa yasak site oraya gider
+            s += f'  local-zone: "{a.lower()}." redirect\n  local-data: "{a.lower()}. 60 IN A {P}"\n' if P else f'  local-zone: "{a.lower()}." always_nxdomain\n'
+    if P:
+        s += f'  local-zone: "{m.portal_adi()}." redirect\n  local-data: "{m.portal_adi()}. 60 IN A {P}"\n'
     s += '  include: "/etc/unbound/bozkurt/alan*.conf"\n'
     s += "remote-control:\n  control-enable: yes\n  control-interface: /run/unbound.ctl\n  control-use-cert: no\n"
     for a, v in (d.get("internal") or {}).items():
@@ -552,6 +588,7 @@ def chrony(m):
 
 KAYITLAR = (("dhcp", '$programname startswith "kea-dhcp4" or $syslogfacility-text == "local6"'),
             ("vpn", '$programname startswith "ocserv" or $programname startswith "charon"'),
+            ("dns", '$programname == "unbound"'),
             ("yonetim", '$programname == "bozkurt" or $programname startswith "sshd" or $programname startswith "cockpit"'))
 
 
@@ -576,7 +613,7 @@ def logrotate(m):
   missingok
   notifempty
 """
-    return URETILDI + f"""/var/log/bozkurt/duvar.log /var/log/bozkurt/dhcp.log /var/log/bozkurt/vpn.log /var/log/bozkurt/yonetim.log {{
+    return URETILDI + f"""/var/log/bozkurt/duvar.log /var/log/bozkurt/dhcp.log /var/log/bozkurt/vpn.log /var/log/bozkurt/dns.log /var/log/bozkurt/yonetim.log {{
 {ortak}  create 0640
   sharedscripts
   postrotate

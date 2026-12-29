@@ -1,0 +1,36 @@
+[Unit]
+Description=Bozkurt giriş ve uyarı sayfası
+After=bozkurt-izci.service
+Wants=bozkurt-izci.service
+
+[Service]
+User=bozkurt-portal
+Group=bozkurt-portal
+Environment=PYTHONPATH=/usr/local/lib/bozkurt PYTHONDONTWRITEBYTECODE=1
+LoadCredential=portal.pem:/etc/bozkurt/portal.pem
+ExecStart=/usr/bin/python3 -m bozkurt.portal
+RuntimeDirectory=bozkurt-portal
+RuntimeDirectoryMode=0700
+Restart=always
+RestartSec=5
+LimitNOFILE=16384
+TasksMax=2048
+MemoryMax=512M
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

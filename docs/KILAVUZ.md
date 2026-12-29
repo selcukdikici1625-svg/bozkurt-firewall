@@ -2,7 +2,7 @@
 
 # Bozkurt Güvenlik Duvarı: Kullanım Kılavuzu
 
-Sürüm 1.1.0
+Sürüm 1.2.0
 
 1. [Nasıl çalışır?](#1-nasıl-çalışır)
 2. [Hazırlık](#2-hazırlık)
@@ -121,12 +121,39 @@ Soldaki menüden **Bozkurt** sayfasını açın. "Durum okunamadı" yazarsa üst
 
 | Sekme | İçerik |
 |---|---|
-| Özet | Oturum, işlemci, bellek, kartlar, servisler, zaman damgası, koruma sayaçları |
-| Kurallar | Kurallar ve kaç bağlantıya uydukları |
+| Özet | Bağlantı, işlemci, bellek, kartlar, servisler, zaman damgası, koruma sayaçları |
+| Kurallar | Kural ekleme, düzenleme, sıralama, kapatma, silme; hazır örnekler; analiz; kural sınama; port yönlendirme |
+| Ağ | İnternet hatları (WAN), iç ağlar ve VLAN, DHCP, bölgeler ve NAT |
+| Kullanıcılar | Açık oturumlar, giriş ayarı, etki alanı, yerel kullanıcılar, yasak siteler, uyarı metni |
+| Raporlar | Kullanıcı ve site istatistikleri, ihlaller |
+| Bildirimler | Uyarı listesi, e-posta, SMS, hangi olayın nereye gideceği |
 | IPS | Son saldırı alarmları |
-| Ayarlar | Bütün yapılandırma |
+| Metin | Bütün yapılandırma, metin olarak |
 
-Ayar değiştirmek için: metni düzenleyin, **Denetle ve kaydet** ile hatayı görün, **Uygula (5 dk onaylı)** düğmesine basın. Her şey yolundaysa üstte çıkan **Onayla** düğmesine basın. Basmazsanız 5 dakika sonra eski ayar döner.
+Yaptığınız değişiklik hemen etkin olmaz; önce denetlenip saklanır. Üstte çıkan **Uygula (5 dk onaylı)** düğmesine basın, her şey yolundaysa **Onayla** deyin. Onaylamazsanız 5 dakika sonra eski ayar döner. Kritik bir olayda panelin üstünde yanıp sönen ünlemli kırmızı şerit çıkar.
+
+### Kural analizi
+
+Kurallar sekmesi, uygulanmamış değişiklikler dahil bütün kuralları kendiliğinden inceler:
+
+| Bulgu | Anlamı |
+|---|---|
+| Hiç çalışmaz | Üstteki bir kural aynı trafiğe önce ve ters karar veriyor |
+| Gereksiz kural | Üstteki kural aynı işi zaten yapıyor |
+| Kısmi çakışma | Üstteki kural trafiğin bir bölümüne ters karar veriyor |
+| İnternetten içeri açık, çok geniş izin, riskli servis | Güvenlik açığı doğurabilir |
+| NAT eksik, boş bölge | Kural var ama trafik geçemez |
+| Kullanılmıyor | 7 günden uzun süredir hiçbir bağlantı uymadı |
+
+Analiz kuralları ikişer ikişer karşılaştırır; birkaç kuralın birlikte örttüğü bir kuralı bulamaz. **Örnekten ekle** 24 hazır kural sunar (mesai saati, grup izni, Tor ve kişisel VPN engeli, etki alanı portları gibi). Adresleri ve grup adlarını kurumunuza göre değiştirin.
+
+### İnternet hatları ve VLAN
+
+**Ağ** sekmesinde hat ya da VLAN ekleyin. Birden çok hat varsa önceliği küçük olan kullanılır. Duvar her hattı 10 saniyede bir yoklar; üç denemede yanıt gelmezse trafiği sıradaki hatta geçirir, düzelince geri alır ve iki durumda da bildirir. İki hat aynı anda yük paylaşmaz. PPPoE desteklenmez; modem bağlantıyı kendisi kurmalıdır.
+
+### Kullanıcılar, raporlar ve uyarılar
+
+Etki alanı, kullanıcı/grup kuralları, site istatistikleri, uyarı sayfası, e-posta ve SMS: [KULLANICILAR.md](KULLANICILAR.md)
 
 ## 6. Komut satırı
 
@@ -137,11 +164,14 @@ SSH ile girince `bozkurt#` satırı gelir. Linux kabuğuna geçmek için `exit` 
 | Komut | İşi |
 |---|---|
 | `show <konu>` | Bilgi gösterir |
-| `packet-tracer <bölge> <tcp\|udp\|icmp> <kaynak> <hedef> [port]` | Bağlantının hangi kurala takılacağını söyler, paket göndermez |
+| `packet-tracer <bölge> <tcp\|udp\|icmp> <kaynak> <hedef> [port] [user <ad>]` | Bağlantının hangi kurala takılacağını söyler, paket göndermez |
 | `capture <arayüz> [host <ip>] [port <n>]` | 100 paket yakalar |
 | `ping`, `traceroute <hedef>` | Bağlantı denemesi |
 | `clear conn <ip>` | Bir adresin açık oturumlarını keser |
 | `vpn-user add\|delete <ad>` | Uzak erişim kullanıcısı |
+| `user add\|password\|delete\|logout\|test` | Yerel kullanıcı, oturum kapatma, etki alanı sınaması |
+| `secret smtp\|sms\|ldap\|agent\|timestamp` | Bağlantı parolalarını kaydeder |
+| `alert-test email\|sms` | Sınama iletisi gönderir |
 | `timestamp ...` | Zaman damgası, [bölüm 8](#8-zaman-damgası) |
 | `update feeds\|ips` | Tehdit listelerini ya da saldırı imzalarını yeniler |
 | `commit confirm <dakika>` | Adayı süreli uygular |
@@ -152,13 +182,15 @@ SSH ile girince `bozkurt#` satırı gelir. Linux kabuğuna geçmek için `exit` 
 | `configure terminal` | Ayar kipine girer |
 | `reload` | Makineyi yeniden başlatır |
 
-`show` konuları: `version`, `running-config`, `candidate-config`, `diff`, `interfaces`, `zones`, `access-list`, `nat`, `conn [ip]`, `route`, `ospf`, `bgp`, `vpn`, `failover`, `ips`, `threat-detection`, `dhcp`, `arp`, `services`, `logging`, `timestamp`, `history`.
+`show` konuları: `version`, `running-config`, `candidate-config`, `diff`, `interfaces`, `zones`, `access-list`, `nat`, `conn [ip]`, `route`, `ospf`, `bgp`, `vpn`, `failover`, `ips`, `threat-detection`, `dhcp`, `arp`, `services`, `logging`, `timestamp`, `history`, `analysis`, `users`, `user <ad>`, `top-sites`, `violations`, `alerts`, `wan`.
 
 ### Ayar kipi
 
 | Komut | İşi |
 |---|---|
-| `rule <no> permit\|deny\|reject from <bölge> to <bölge> [source X] [destination Y] [service Z] [name "..."] [log]` | Kural ekler; numara varsa eskisinin yerine geçer |
+| `rule <no> permit\|deny\|reject from <bölge> to <bölge> [source X] [destination Y] [service Z] [user A,B] [group "G"] [name "..."] [log] [alert]` | Kural ekler; numara varsa eskisinin yerine geçer |
+| `rule-template list` / `add <id>` | Hazır kural örnekleri |
+| `rule-renumber` | Kuralları sırayı bozmadan 10'ar numaralar |
 | `object network\|service <ad> <değer...>` | Ad verilmiş adres ya da servis |
 | `nat <ad> <servis> to <iç-ip> [port]` | Port yönlendirme |
 | `ip route <ağ/maske> <geçit>` | Statik yönlendirme |
@@ -214,7 +246,7 @@ Açık oturumları hemen kesmek için uyguladıktan sonra `do clear conn 10.10.1
 ip route 10.70.0.0/16 10.50.0.254
 ```
 
-**Yeni VLAN.** Panelde ya da `edit` ile `interfaces` listesine ekleyin, anahtarda da VLAN'ı açın:
+**Yeni VLAN.** Panelde **Ağ > VLAN ekle**; ya da `edit` ile `interfaces` listesine ekleyin, anahtarda da VLAN'ı açın:
 
 ```yaml
   - {name: personel5, parent: lan, vlan: 15, zone: personel, address: 10.10.16.1/22, dhcp: {range: 10.10.16.20-10.10.19.250}}
@@ -327,7 +359,7 @@ sudo bozkurt commit confirm 5
 sudo bozkurt confirm
 ```
 
-VPN kullanıcıları ve sertifikası bu dosyada değildir; `/etc/ocserv` klasörünü ve `/etc/bozkurt/damga*` dosyalarını da yedekleyin.
+VPN kullanıcıları ve sertifikası bu dosyada değildir; `/etc/ocserv` klasörünü ve `/etc/bozkurt` klasörünün tamamını da yedekleyin.
 
 **Bozkurt'u güncelleme.** Ayarlarınız ve şifreniz korunur; kart sorularına aynı yanıtları verin.
 
@@ -343,6 +375,7 @@ cd bozkurt-firewall && git pull && sudo ./setup.sh && sudo reboot
 | `/var/log/bozkurt/duvar.log` | Reddedilen ve `log` işaretli bağlantılar |
 | `/var/log/bozkurt/dhcp.log` | Hangi adres hangi cihaza verildi |
 | `/var/log/bozkurt/vpn.log` | VPN bağlantıları |
+| `/var/log/bozkurt/dns.log` | Engellenen alan adı sorguları |
 | `/var/log/bozkurt/yonetim.log` | Yönetici girişleri ve ayar değişiklikleri |
 | `/var/log/bozkurt/muhur-<tarih>.zincir`, `.tsr` | Damgalanan zincir ve zaman damgası |
 | `/var/log/bozkurt/muhur.zincir` | Kayıtların SHA-256 zinciri |
@@ -364,6 +397,9 @@ Mührü denetleme: `sudo /usr/local/lib/bozkurt/muhurle.sh --dogrula`
 | `commit` hata veriyor | Hiçbir şey değişmemiştir; iletide hangi programın neyi reddettiği yazar |
 | "Onay bekleyen bir değişiklik var" | `confirm` ya da `rollback` |
 | Zaman damgası alınmıyor | `show timestamp` son hatayı gösterir. "could not be authenticated": müşteri no ya da parola yanlış |
+| Kullanıcı kuralı çalışmıyor | `show users` listesinde mi? Grubu doğru mu: `user test <ad>` |
+| Yasak sitede uyarı yerine sertifika hatası çıkıyor | Uyarı sertifikası bilgisayara dağıtılmamış: [KULLANICILAR.md](KULLANICILAR.md#uyarı-sayfası) |
+| E-posta ya da SMS gelmiyor | `alert-test email`, `show alerts` |
 | Bir servis `failed` | Linux kabuğunda `sudo systemctl status <servis>` ve `sudo journalctl -u <servis> -n 50` |
 
 **admin şifresi unutuldu.** Makinenin başında, GRUB menüsünde `e` tuşuna basın, `linux` ile başlayan satırın sonuna `init=/bin/bash` ekleyip Ctrl+X ile açın. Sonra:
@@ -390,17 +426,30 @@ Makineye elle erişebilen herkes bunu yapabilir; duvarı kilitli kabinde tutun.
 | [.gitignore](../.gitignore) | Git'e girmeyecek geçici dosyalar |
 | **config** | |
 | [varsayilan.yaml](../config/varsayilan.yaml) | İlk ağlar, bölgeler ve kurallar |
+| [ornek-kurallar.yaml](../config/ornek-kurallar.yaml) | 24 hazır kural örneği |
+| **istemci** (Windows) | |
+| [etki-alani-oturum-bildir.ps1](../istemci/etki-alani-oturum-bildir.ps1) | Windows oturumlarını duvara bildirir (etki alanı denetleyicisinde) |
+| [uyari-penceresi.ps1](../istemci/uyari-penceresi.ps1) | Kullanıcının ekranına uyarı penceresi açar |
 | **docs** | |
 | [KILAVUZ.md](KILAVUZ.md) | Bu kılavuz |
+| [KULLANICILAR.md](KULLANICILAR.md) | Etki alanı, kullanıcı kuralları, raporlar, uyarılar |
 | [AYARLAR.md](AYARLAR.md) | VPN, yedeklilik, IPS ayar örnekleri |
 | [gorsel/grub.png](gorsel/grub.png), [gorsel/acilis.png](gorsel/acilis.png) | Sanal makineden alınan açılış görüntüleri |
-| [gorsel/panel.png](gorsel/panel.png) | Panel görüntüsü, örnek veriyle |
+| [gorsel/panel.png](gorsel/panel.png), [gorsel/kurallar.png](gorsel/kurallar.png), [gorsel/raporlar.png](gorsel/raporlar.png) | Panel görüntüleri, örnek veriyle |
+| [gorsel/uyari.png](gorsel/uyari.png) | Kullanıcıya çıkan uyarı sayfası |
 | **src/bozkurt** | |
 | [\_\_init\_\_.py](../src/bozkurt/__init__.py), [\_\_main\_\_.py](../src/bozkurt/__main__.py) | Sürüm numarası ve başlangıç |
 | [model.py](../src/bozkurt/model.py) | Ayarı okur ve doğrular; `packet-tracer` hesabı |
 | [render.py](../src/bozkurt/render.py) | Ayardan nftables, Suricata, DNS, DHCP, VPN dosyalarını üretir |
 | [motor.py](../src/bozkurt/motor.py) | Uygulama, süreli onay, geri alma, durum bilgisi |
 | [akis.py](../src/bozkurt/akis.py) | Tehdit listelerini indirir ve süzer |
+| [analiz.py](../src/bozkurt/analiz.py) | Kural analizi ve örnekler |
+| [kimlik.py](../src/bozkurt/kimlik.py) | Active Directory/LDAP, yerel kullanıcı, oturumlar |
+| [izci.py](../src/bozkurt/izci.py) | İstatistik, ihlal, hat ve servis denetimi (arka plan) |
+| [portal.py](../src/bozkurt/portal.py) | Giriş ve uyarı sayfası |
+| [bildirim.py](../src/bozkurt/bildirim.py) | Panel, e-posta ve SMS uyarıları |
+| [depo.py](../src/bozkurt/depo.py) | Oturum, istatistik ve bildirim veritabanı |
+| [api.py](../src/bozkurt/api.py) | Panelin kullandığı arayüz |
 | [damga.py](../src/bozkurt/damga.py) | Zaman damgası alma, doğrulama, kayıt paketi |
 | [cli.py](../src/bozkurt/cli.py) | Komut satırı |
 | **sistem/betik** | |
@@ -418,6 +467,8 @@ Makineye elle erişebilen herkes bunu yapabilir; duvarı kilitli kabinde tutun.
 | [bozkurt-imza.service](../sistem/systemd/bozkurt-imza.service), [.timer](../sistem/systemd/bozkurt-imza.timer) | Saldırı imzası güncellemesi |
 | [bozkurt-muhur.service](../sistem/systemd/bozkurt-muhur.service), [.timer](../sistem/systemd/bozkurt-muhur.timer) | Gecelik kayıt mührü |
 | [bozkurt-damga.service](../sistem/systemd/bozkurt-damga.service), [.timer](../sistem/systemd/bozkurt-damga.timer) | Alınamayan damgayı saatte bir yeniden dener |
+| [bozkurt-izci.service](../sistem/systemd/bozkurt-izci.service) | İzleme ve uyarı servisi |
+| [bozkurt-portal.service](../sistem/systemd/bozkurt-portal.service) | Giriş ve uyarı sayfası; yetkisiz hesapla çalışır |
 | [bozkurt-netflow.service](../sistem/systemd/bozkurt-netflow.service) | NetFlow aktarımı |
 | [suricata.conf](../sistem/systemd/suricata.conf) | Suricata'yı engelleyen (IPS) kipte çalıştırır |
 | **sistem** | |
@@ -432,6 +483,7 @@ Makineye elle erişebilen herkes bunu yapabilir; duvarı kilitli kabinde tutun.
 | **tests** | |
 | [test_model.py](../tests/test_model.py) | Ayar denetimi testleri |
 | [ag_testi.py](../tests/ag_testi.py) | Gerçek trafikle kural testi |
+| [kullanici_testi.py](../tests/kullanici_testi.py) | Giriş, grup kuralı, uyarı sayfası, bildirim ve hat yedekleme testi |
 | [damga_testi.py](../tests/damga_testi.py) | Zaman damgası testi (yerel sahte sunucuyla) |
 | [tam.yaml](../tests/tam.yaml) | Bütün özellikleri açık örnek; içindeki şifreler sahtedir |
 
@@ -442,6 +494,10 @@ Makineye elle erişebilen herkes bunu yapabilir; duvarı kilitli kabinde tutun.
 | `/etc/bozkurt/calisan.yaml` | Geçerli ayar; **yedeklenecek dosya** |
 | `/etc/bozkurt/aday.yaml` | Uygulanmamış değişiklik |
 | `/etc/bozkurt/uretilen/` | Üretilen kurallar (elle değiştirmeyin) |
+| `/etc/bozkurt/gizli-*`, `kullanicilar.json` | Bağlantı parolaları, yerel kullanıcılar |
+| `/etc/bozkurt/uyari-ca.crt`, `uyari-ca.key` | Uyarı sayfası sertifikası; `.key` dosyasını kimseyle paylaşmayın |
+| `/etc/bozkurt/dizin-kok.pem`, `portal.pem` | Etki alanı kök sertifikası, giriş sayfasının kendi sertifikası (isteğe bağlı) |
+| `/var/lib/bozkurt/izleme.db` | İstatistik, ihlal ve bildirimler |
 | `/etc/bozkurt/damga.sifre`, `damga-kok.pem` | Zaman damgası parolası ve sağlayıcının kök sertifikası |
 | `/etc/bozkurt/drop.conf` | Engellenecek imza grupları; `setup.sh` yeniden çalışınca ilk hâline döner |
 | `/var/lib/bozkurt/gecmis/` | Son 50 ayar |

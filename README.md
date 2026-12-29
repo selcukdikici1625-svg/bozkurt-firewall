@@ -66,6 +66,20 @@ bozkurt(config)# confirm
 
 `commit confirm 5`: 5 dakika içinde `confirm` yazmazsanız eski ayar kendiliğinden döner. Uzaktan yanlış bir kural yazıp dışarıda kalmazsınız. Bütün komutlar: `help`. VPN, OSPF/BGP, yedeklilik gibi ayarlar: `edit` ya da panel. Örnekler: [docs/AYARLAR.md](docs/AYARLAR.md)
 
+## Kullanıcılar, raporlar ve uyarılar
+
+| Kural düzenleme ve analiz | Kullanıcı raporu | Yasak siteye girene çıkan uyarı |
+|---|---|---|
+| ![Kurallar](docs/gorsel/kurallar.png) | ![Rapor](docs/gorsel/raporlar.png) | ![Uyarı](docs/gorsel/uyari.png) |
+
+- **Kurallar:** panelden düzenleme, 24 hazır örnek, çalışmayan ve riskli kuralları bulan analiz
+- **Ağ:** internet hattı ve VLAN ekleme, hat kesilince yedeğe geçiş
+- **Etki alanı:** Active Directory/LDAP ile kullanıcı ve grup bazlı kural
+- **Raporlar:** kullanıcı bazında girilen siteler ve ihlaller
+- **Uyarılar:** kullanıcıya yanıp sönen ünlemli sayfa; yöneticiye panel, e-posta ve SMS
+
+Kurulumu ve sınırları: [docs/KULLANICILAR.md](docs/KULLANICILAR.md)
+
 ## Cisco özelliklerinin karşılığı
 
 Cisco'nun yazılımı kapalıdır ve kopyalanamaz. Aşağıdakiler aynı işi gören açık kaynak karşılıklarıdır. Komutlar benzer ama IOS/ASA ile birebir uyumlu değildir.
@@ -81,6 +95,8 @@ Cisco'nun yazılımı kapalıdır ve kopyalanamaz. Aşağıdakiler aynı işi g�
 | AVC uygulama denetimi | Suricata protokol tanıma | Kısmi: binlerce hazır uygulama yok |
 | Siteler arası IKEv2 / VTI | strongSwan | Var |
 | AnyConnect uzak erişim | ocserv (Cisco Secure Client ve OpenConnect bağlanır) | Var |
+| Kullanıcı ve grup bazlı kural (Identity Firewall) | Active Directory/LDAP, giriş sayfası, Windows oturum bildirimi | Var |
+| İkinci hatta geçiş (IP SLA) | Hat yoklama ve öncelik | Var; yük paylaşımı ve PPPoE yok |
 | OSPF, BGP, statik yönlendirme | FRRouting | Var |
 | Active/Standby failover | keepalived + conntrackd | Var; ayar eşlemesi elle yapılır |
 | QoS | CAKE | Var |
@@ -121,11 +137,15 @@ Sanal makinede çalıştığı görülenler:
 
 - Kayıtların mühürlenmesi, zaman damgası alma, doğrulama ve kayıt paketi (yerel sınama sunucusuyla)
 
-Yalnız ayar dosyası denetlenen, uçtan uca denenmeyenler: gerçek Kamu SM sunucusu, karşı uçla IPsec ve AnyConnect bağlantısı, OSPF/BGP komşuluğu, iki makineli yedeklilik, NetFlow, listelerin internetten inmesi, web panelinin Cockpit içinde kullanımı, 4000 kullanıcılık yük.
+- Giriş sayfası, grup kuralı, uyarı sayfası, ihlal kaydı, hat yedekleme: `sudo python3 tests/kullanici_testi.py`
+- Active Directory girişi ve iç içe gruplar (Samba AD ile)
+
+Yalnız ayar dosyası denetlenen, uçtan uca denenmeyenler: gerçek Kamu SM sunucusu, Microsoft Active Directory, Windows betikleri (yalnız sözdizimi denetlendi), gerçek NetGSM hesabı, karşı uçla IPsec ve AnyConnect bağlantısı, OSPF/BGP komşuluğu, iki makineli yedeklilik, NetFlow, listelerin internetten inmesi, web panelinin Cockpit içinde kullanımı, 4000 kullanıcılık yük.
 
 ## Kamu kurumları için
 
 - **5651:** NAT oturumları adres ve saatle yazılır, 730 gün saklanır, her gece SHA-256 zinciriyle mühürlenir. DHCP, VPN ve yönetici kayıtları da mühürlenir. [Zaman damgası](docs/KILAVUZ.md#8-zaman-damgası) Kamu SM ya da RFC 3161 destekleyen başka bir sağlayıcıdan alınır; hesap gerektiği için kapalı gelir. Yasal yeterliliği kurumunuzun hukuk ve bilgi işlem birimi değerlendirmelidir.
+- **KVKK:** Site istatistiği kapalı gelir. Açmadan önce çalışanları yazılı olarak bilgilendirin. Yalnız site adı tutulur, sayfa adresi ve içerik tutulmaz.
 - **Belge:** Bu yazılımın Common Criteria, TSE ya da benzeri bir güvenlik belgesi yoktur. Şartname isteyebilir; önceden bakın.
 - **Destek:** Üretici desteği yoktur. Canlıya almadan önce bağımsız sızma testi yaptırın.
 
@@ -135,6 +155,8 @@ Yalnız ayar dosyası denetlenen, uçtan uca denenmeyenler: gerçek Kamu SM sunu
 |---|---|
 | [setup.sh](setup.sh) | Kurulum |
 | [docs/KILAVUZ.md](docs/KILAVUZ.md) | Kullanım kılavuzu |
+| [docs/KULLANICILAR.md](docs/KULLANICILAR.md) | Etki alanı, raporlar, uyarılar |
+| [istemci](istemci) | Windows betikleri |
 | [config/varsayilan.yaml](config/varsayilan.yaml) | İlk ayarlar ve kurallar |
 | [src/bozkurt](src/bozkurt) | Denetim, üretim, komut satırı |
 | [sistem](sistem) | Açılış teması, panel, servisler |

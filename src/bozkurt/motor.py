@@ -19,7 +19,7 @@ GECMIS, AKIS = VAR / "gecmis", VAR / "feeds"
 BEKLEYEN = VAR / "onay-bekliyor"
 ALAN_DIZIN = pathlib.Path("/etc/unbound/bozkurt")      # AppArmor, unbound'a yalnız /etc/unbound altını okutur
 SERVIS = {"frr": "FRR yönlendirme", "unbound": "DNS", "kea-dhcp4-server": "DHCP", "strongswan": "IPsec VPN", "ocserv": "Uzak erişim VPN",
-          "suricata": "IPS", "keepalived": "Yedeklilik (VRRP)", "conntrackd": "Oturum eşleme", "ulogd2": "Oturum kaydı", "chrony": "Saat", "bozkurt-netflow": "NetFlow", "snmpd": "SNMP"}
+          "suricata": "IPS", "keepalived": "Yedeklilik (VRRP)", "conntrackd": "Oturum eşleme", "ulogd2": "Oturum kaydı", "chrony": "Saat", "bozkurt-netflow": "NetFlow", "snmpd": "SNMP", "bozkurt-izci": "Kullanıcı izleme ve uyarı"}
 
 
 def calistir(*k, giris=None, sure=60):
@@ -135,10 +135,10 @@ def _servisler(m, degisen, onyukleme=False):
     acik = {"frr": bool(c["routing"].get("ospf") or c["routing"].get("bgp")), "unbound": True,
             "kea-dhcp4-server": any(i.get("dhcp") for i in m.arayuzler()), "strongswan": bool(v.get("sites")),
             "ocserv": bool((v.get("remote_access") or {}).get("enabled")), "suricata": bool(c["ips"].get("enabled")),
-            "keepalived": ha, "conntrackd": ha, "bozkurt-netflow": bool(c["logging"].get("netflow_collector")), "chrony": True, "rsyslog": True}
+            "keepalived": ha, "conntrackd": ha, "bozkurt-netflow": bool(c["logging"].get("netflow_collector")), "bozkurt-izci": True, "bozkurt-portal": bool(m.portal()), "chrony": True, "rsyslog": True}
     dosya = {"frr": ("/etc/frr/",), "unbound": ("/etc/unbound/",), "kea-dhcp4-server": ("/etc/kea/",), "strongswan": ("/etc/swanctl/",),
              "ocserv": ("/etc/ocserv/",), "suricata": ("suricata.env", "bozkurt.rules"), "keepalived": ("/etc/keepalived/",),
-             "conntrackd": ("/etc/conntrackd/",), "bozkurt-netflow": ("netflow.env",), "chrony": ("/etc/chrony/",), "rsyslog": ("/etc/rsyslog.d/",)}
+             "conntrackd": ("/etc/conntrackd/",), "bozkurt-netflow": ("netflow.env",), "chrony": ("/etc/chrony/",), "rsyslog": ("/etc/rsyslog.d/",), "bozkurt-izci": (), "bozkurt-portal": ()}
     for s, a in acik.items():
         if s == "kea-dhcp4-server" and ha and a:
             calistir("systemctl", "disable", s)     # DHCP'yi ha-durum.sh yalnız etkin düğümde çalıştırır
@@ -163,6 +163,7 @@ def _servisler(m, degisen, onyukleme=False):
 
 def uygula(metin, onyukleme=False):
     """Metni denetler, dosyaları yazar, yükler. Sorun olursa eski dosyaları geri koyar."""
+    from . import kimlik
     m = model.Model(model.oku(metin))
     dosyalar = render.hepsi(m)
     denetle(dosyalar)
@@ -193,6 +194,7 @@ def uygula(metin, onyukleme=False):
         raise
     uyari = []
     if not onyukleme:
+        kimlik.nft_doldur(m)
         if (AKIS / "tehdit.nft").exists():
             calistir("nft", "-f", str(AKIS / "tehdit.nft"))
         if any("/etc/systemd/network/" in d for d in degisen):
@@ -268,7 +270,10 @@ def geri_al(otomatik=False):
                 raise model.Hata("Geçmişte kayıt yok")
             metin = g[-1].read_text()
         # Önce kurallar: yönetici dışarıda kaldıysa denetimler bitmeden bağlantı geri gelsin
-        calistir("nft", "-f", "-", giris=render.nftables(model.Model(model.oku(metin))))
+        from . import kimlik
+        m = model.Model(model.oku(metin))
+        calistir("nft", "-f", "-", giris=render.nftables(m))
+        kimlik.nft_doldur(m)
         uyari = uygula(metin)
         if BEKLEYEN.exists():
             BEKLEYEN.unlink()
@@ -329,7 +334,9 @@ def ips_alarmlari(n=20):
 
 
 def durum():
-    from . import damga
+    from . import damga, depo
+    ot = depo.oturumlar()
+    hat = json.loads(_oku(VAR / "hatlar.json", "{}") or "{}")
     m = model.Model(model.oku(CALISAN.read_text()))
     mem = dict(re.findall(r"^(\w+):\s+(\d+)", _oku("/proc/meminfo", ""), re.M))
     s = sayaclar()
@@ -343,4 +350,4 @@ def durum():
             "servisler": [{"ad": a, "durum": (calistir("systemctl", "is-active", k)[1] or "bilinmiyor").splitlines()[0]} for k, a in SERVIS.items()],
             "kurallar": [{"id": r["id"], "ad": r.get("name", ""), "islem": r["action"], "kapali": bool(r.get("disabled")), "paket": s.get(f"kural:{r['id']}", [0, 0])[0]} for r in m.c["rules"]],
             "koruma": {k: v[0] for k, v in s.items() if not k.startswith(("kural:", "pf:"))},
-            "alarmlar": ips_alarmlari(), "damga": damga.ozet(), "onay_bekliyor": BEKLEYEN.exists(), "aday_var": ADAY.exists()}
+            "alarmlar": ips_alarmlari(), "damga": damga.ozet(), "oturumlar": ot, "kullanici": len({o["kullanici"] for o in ot}), "hatlar": hat, "onay_bekliyor": BEKLEYEN.exists(), "aday_var": ADAY.exists()}

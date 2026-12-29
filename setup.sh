@@ -104,7 +104,7 @@ apt-get update -q
 PAKET=(nftables conntrack conntrackd ulogd2 frr frr-pythontools strongswan-swanctl charon-systemd ocserv
   suricata suricata-update unbound dns-root-data kea-dhcp4-server keepalived chrony snmpd softflowd rsyslog logrotate
   openssh-server sudo libpam-pwquality cracklib-runtime cockpit-ws cockpit-bridge cockpit-system plymouth plymouth-themes plymouth-label
-  python3 python3-yaml python3-cryptography iproute2 iputils-ping tcpdump traceroute ethtool irqbalance curl ca-certificates openssl nano unattended-upgrades)
+  python3 python3-yaml python3-cryptography python3-ldap3 iproute2 iputils-ping tcpdump traceroute ethtool irqbalance curl ca-certificates openssl nano unattended-upgrades)
 apt-get install -y -q --no-install-recommends "${PAKET[@]}"
 
 # ---------- program
@@ -113,7 +113,7 @@ install -d /usr/local/lib/bozkurt /etc/bozkurt/uretilen /var/lib/bozkurt/{gecmis
 chmod 0750 /etc/bozkurt; chmod 0700 /var/lib/bozkurt/gecmis; chmod 0755 /var/lib/bozkurt /var/lib/bozkurt/feeds
 chown root:adm /var/log/bozkurt; chmod 0751 /var/log/bozkurt   # ulogd kendi dosyasına ulaşabilsin
 [ -f /var/log/bozkurt/oturum.log ] || install -o ulog -g adm -m 0640 /dev/null /var/log/bozkurt/oturum.log
-for f in duvar dhcp vpn yonetim; do
+for f in duvar dhcp vpn dns yonetim; do
   [ -f "/var/log/bozkurt/$f.log" ] || install -o "$(id -un syslog 2>/dev/null || echo root)" -g adm -m 0640 /dev/null "/var/log/bozkurt/$f.log"
 done
 rm -rf /usr/local/lib/bozkurt/bozkurt
@@ -121,6 +121,10 @@ cp -r "$KOK/src/bozkurt" /usr/local/lib/bozkurt/
 rm -rf /usr/local/lib/bozkurt/bozkurt/__pycache__
 install -m 0755 "$KOK"/sistem/betik/*.sh /usr/local/lib/bozkurt/
 install -m 0644 "$KOK/sistem/drop.conf" /etc/bozkurt/drop.conf
+install -m 0644 "$KOK/config/ornek-kurallar.yaml" /usr/local/lib/bozkurt/ornek-kurallar.yaml
+# Giriş ve uyarı sayfası yetkisiz bir hesapla çalışır
+id bozkurt-portal >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin bozkurt-portal
+[ -f /etc/bozkurt/portal.pem ] || install -m 0600 /dev/null /etc/bozkurt/portal.pem
 cat > /usr/local/sbin/bozkurt <<'Y'
 #!/bin/sh
 exec /usr/bin/env PYTHONPATH=/usr/local/lib/bozkurt PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -m bozkurt "$@"

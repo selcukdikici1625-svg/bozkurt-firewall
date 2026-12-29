@@ -9,7 +9,7 @@ import re
 import shlex
 import subprocess
 import sys
-from . import SURUM, damga, model, motor
+from . import SURUM, analiz, damga, depo, model, motor
 
 GIZLE = re.compile(r"((?:psk|password|key): )([^,}\n]+)")
 KISA = {"sh": "show", "conf": "configure", "wr": "write", "ex": "exit", "int": "interfaces", "run": "running-config", "acc": "access-list"}
@@ -29,6 +29,18 @@ def tablo(baslik, satir):
         print("  ".join(x.ljust(w) for x, w in zip(r, g)).rstrip())
         if n == 0:
             print("  ".join("-" * w for w in g))
+
+
+def tarih(z):
+    return datetime.datetime.fromtimestamp(z).strftime("%d.%m.%Y %H:%M") if z else "-"
+
+
+def ihlaller(l):
+    tablo(["Zaman", "Kullanıcı", "Adres", "Hedef", "Sayı", "Uyarı sayfası"], [[tarih(x["zaman"]), x["kullanici"], x["ip"], x["hedef"], x["adet"], ("onayladı" if x["onay"] else "gördü") if x["sayfa"] else "-"] for x in l])
+
+
+def parola_oku(soru):
+    return getpass.getpass(soru + ": ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
 
 
 def dis(*k):
@@ -51,7 +63,7 @@ SHOW = {
     "version": "Sürüm ve çalışma süresi", "running-config": "Çalışan yapılandırma (şifreler gizli)", "candidate-config": "Henüz uygulanmamış yapılandırma",
     "diff": "Çalışan ile aday arasındaki fark", "interfaces": "Arayüzler", "zones": "Bölgeler", "access-list": "Kurallar ve isabet sayıları", "nat": "NAT kuralları",
     "conn": "Oturum tablosu [ip]", "route": "Yönlendirme tablosu", "ospf": "OSPF komşuları", "bgp": "BGP özeti", "vpn": "VPN oturumları", "failover": "Yedeklilik durumu",
-    "ips": "Son IPS alarmları", "threat-detection": "Koruma sayaçları", "dhcp": "DHCP kiraları", "arp": "ARP tablosu", "services": "Servis durumu", "logging": "Son kayıtlar", "timestamp": "Zaman damgası durumu", "history": "Önceki yapılandırmalar",
+    "ips": "Son IPS alarmları", "threat-detection": "Koruma sayaçları", "dhcp": "DHCP kiraları", "arp": "ARP tablosu", "services": "Servis durumu", "logging": "Son kayıtlar", "analysis": "Kural analizi (adaydaki kurallar)", "users": "Açık kullanıcı oturumları", "user": "Bir kullanıcının son 7 günü: show user <ad>", "top-sites": "Son 7 günde en çok girilen siteler", "violations": "Son ihlaller", "alerts": "Son bildirimler", "wan": "İnternet hatları", "timestamp": "Zaman damgası durumu", "history": "Önceki yapılandırmalar",
 }
 
 
@@ -204,6 +216,38 @@ class Ortak(cmd.Cmd):
     def s_logging(self, a):
         dis("tail", "-n", "40", "/var/log/bozkurt/duvar.log")
 
+    def s_analysis(self, a):
+        m = model.Model(model.oku(motor.aday_metni()))
+        b = analiz.analiz(m, None if motor.ADAY.exists() else motor.sayaclar(), float(motor._oku("/proc/uptime", "0").split()[0]))
+        for x in b:
+            print(f"{({'hata': '!!', 'uyari': ' !', 'bilgi': '  '}[x['onem']])} {'kural ' + str(x['kural']) if x['kural'] else 'NAT'}: {x['baslik']}. {x['aciklama']}")
+        print(f"{sum(x['onem'] == 'hata' for x in b)} hata, {sum(x['onem'] == 'uyari' for x in b)} uyarı, {sum(x['onem'] == 'bilgi' for x in b)} bilgi")
+
+    def s_users(self, a):
+        tablo(["Kullanıcı", "Adres", "Kaynak", "Başlangıç", "Gruplar"], [[o["kullanici"], o["ip"], o["kaynak"], tarih(o["bas"]), ", ".join(o["gruplar"])[:60]] for o in depo.oturumlar()])
+
+    def s_user(self, a):
+        from . import api
+        if not a:
+            raise model.Hata("Kullanım: show user <ad>")
+        r = api.rapor({"kullanici": " ".join(a)})
+        tablo(["Site", "Bağlantı", "Gün", "Son"], [[x["alan"], x["adet"], x["gun"], tarih(x["son"])] for x in r["siteler"][:30]])
+        print("\nİhlaller:")
+        ihlaller(r["ihlaller"][:20])
+
+    def s_top_sites(self, a):
+        tablo(["Site", "Bağlantı", "Kullanıcı"], [[x["alan"], x["adet"], x["kullanici"]] for x in depo.rapor(7)["siteler"][:30]])
+
+    def s_violations(self, a):
+        ihlaller(depo.rapor(30)["ihlaller"][:40])
+
+    def s_alerts(self, a):
+        tablo(["Zaman", "Tür", "Başlık", "E-posta", "SMS"], [[tarih(x["zaman"]), x["tur"], x["baslik"][:70], x["eposta"] or "-", x["sms"] or "-"] for x in depo.sor("SELECT * FROM bildirim ORDER BY id DESC LIMIT 30")])
+
+    def s_wan(self, a):
+        p = motor.VAR / "hatlar.json"
+        tablo(["Hat", "Aygıt", "Durum", "Denetim"], [[k, v.get("aygit"), "çalışıyor" if v["calisiyor"] else "KESİK", tarih(v["son"])] for k, v in (json.loads(p.read_text()) if p.exists() else {}).items()])
+
     def s_timestamp(self, a):
         o = damga.ozet()
         print(f"Zaman damgası: {'açık, sağlayıcı ' + o['saglayici'] if o['acik'] else 'KAPALI (açmak için logging.timestamp)'}")
@@ -301,11 +345,13 @@ class Ana(Ortak):
         dis("tcpdump", "-nn", "-c", "100", "-i", m.aygit(i), *f[1:])
 
     def do_packet_tracer(self, a):
-        """packet-tracer <bölge> <tcp|udp|icmp> <kaynak> <hedef> [port]   Hangi kurala takılır?"""
-        p = a.split()
+        """packet-tracer <bölge> <tcp|udp|icmp> <kaynak> <hedef> [port] [user <ad>]   Hangi kurala takılır?"""
+        from . import kimlik
+        a, _, kul = a.partition(" user ")
+        p, kul, m = a.split(), kul.strip().lower() or None, self.calisan()
         if len(p) not in (4, 5) or p[1] not in ("tcp", "udp", "icmp"):
             raise model.Hata("Kullanım: packet-tracer <bölge> <tcp|udp|icmp> <kaynak-ip> <hedef-ip> [port]")
-        k, adim = self.calisan().izle(p[0], p[1], p[2], p[3], int(p[4]) if len(p) > 4 else 0, datetime.datetime.now())
+        k, adim = m.izle(p[0], p[1], p[2], p[3], int(p[4]) if len(p) > 4 else 0, datetime.datetime.now(), kul, kimlik.gruplar(m.c, kul) if kul else ())
         print("\n".join(adim) + f"\nSONUÇ: {k.upper()}")
 
     def do_clear(self, a):
@@ -324,6 +370,36 @@ class Ana(Ortak):
             raise model.Hata("Kullanım: vpn-user add|delete <ad>")
         dis("ocpasswd", "-c", "/etc/ocserv/ocpasswd", *(["-d"] if p[0] == "delete" else []), p[1])
 
+    def do_secret(self, a):
+        """secret smtp|sms|ldap|agent|timestamp   Bağlantı parolalarını gir (ayar dosyasına yazılmaz)"""
+        ad = a.strip()
+        depo.gizli_yol(ad)
+        depo.gizli_yaz(ad, parola_oku(depo.GIZLI[ad]))
+        print("Kaydedildi.")
+
+    def do_user(self, a):
+        """user add <ad> [grup,grup] | password <ad> | delete <ad> | logout <ip> | test <ad>   Yerel kullanıcılar, oturum kapatma, dizin sınaması"""
+        from . import api, kimlik
+        p = shlex.split(a)
+        if len(p) < 2 or p[0] not in ("add", "password", "delete", "logout", "test"):
+            raise model.Hata("Kullanım: user add <ad> [grup,grup] | password <ad> | delete <ad> | logout <ip> | test <ad>")
+        if p[0] in ("add", "password"):
+            kimlik.yerel_yaz(p[1], parola_oku("Parola"), p[2].split(",") if len(p) > 2 else [] if p[0] == "add" else None)
+        elif p[0] == "delete":
+            kimlik.yerel_yaz(p[1], sil=True)
+        elif p[0] == "logout":
+            api.oturum_kapat({"ip": p[1]})
+        else:
+            s = api.dizin_sina({"ad": p[1]})
+            return print(f"{s['dn']}\nGruplar: {', '.join(s['gruplar']) or '-'}")
+        print("Tamam.")
+
+    def do_alert_test(self, a):
+        """alert-test email|sms               Sınama iletisi gönder"""
+        from . import api
+        api.bildirim_sina({"kanal": a.strip()})
+        print("Gönderildi.")
+
     def do_timestamp(self, a):
         """timestamp now|verify|credit|password|export <YYYYAAGG> <YYYYAAGG>   Zaman damgası al, doğrula, kontör sor, parola gir, kayıt paketi çıkar"""
         p = a.split() or [""]
@@ -338,11 +414,7 @@ class Ana(Ortak):
         elif p[0] == "credit":
             print("Kalan kontör:", damga.bakiye())
         elif p[0] == "password":
-            x = getpass.getpass("Zaman damgası parolası: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
-            if not x or not x.isprintable():
-                raise model.Hata("Parola boş ya da geçersiz")
-            motor.yaz(damga.SIFRE, x + "\n", 0o600)
-            print("Parola kaydedildi.")
+            self.do_secret("timestamp")
         elif p[0] == "export" and len(p) == 3:
             print("Paket hazır:", damga.paket(p[1], p[2]))
         else:
@@ -361,7 +433,7 @@ class Ana(Ortak):
 
     def default(self, s):
         p = s.split(" ", 1)
-        if p[0] in ("packet-tracer", "vpn-user"):
+        if p[0] in ("packet-tracer", "vpn-user", "alert-test"):
             return getattr(self, "do_" + p[0].replace("-", "_"))(p[1] if len(p) > 1 else "")
         return super().default(s)
 
@@ -406,14 +478,16 @@ class Yapilandir(Ortak):
         self.degistir(lambda c: c["objects"].setdefault(t, {}).update({ad: v}))
 
     def do_rule(self, a):
-        """rule <no> permit|deny|reject from <bölge> to <bölge> [source X] [destination Y] [service Z] [name "..."] [log]"""
+        """rule <no> permit|deny|reject from <bölge> to <bölge> [source X] [destination Y] [service Z] [user A,B] [group "G"] [name "..."] [log] [alert]"""
         p = shlex.split(a)
         r = {"id": int(p[0]), "action": p[1]}
         p = p[2:]
         while p:
             k = p.pop(0)
-            if k == "log":
-                r["log"] = True
+            if k in ("log", "alert"):
+                r[k] = True
+            elif k in ("user", "group"):
+                r[k + "s"] = p.pop(0).split(",")
             elif k in ("from", "to", "source", "destination", "service", "name"):
                 v = p.pop(0)
                 r[k] = v if k == "name" or "," not in v else v.split(",")
@@ -423,6 +497,27 @@ class Yapilandir(Ortak):
         def f(c):
             c["rules"] = [x for x in c["rules"] if x["id"] != r["id"]] + [r]
         self.degistir(f)
+
+    def do_rule_template(self, a):
+        """rule-template list | add <id>      Hazır kural örnekleri"""
+        p = a.split() or ["list"]
+        if p[0] == "list":
+            return tablo(["Id", "Grup", "Başlık", "Açıklama"], [[o["id"], o["category"], o["title"], o["description"]] for o in analiz.ornekler()])
+        if p[0] != "add" or len(p) != 2:
+            raise model.Hata("Kullanım: rule-template list | add <id>")
+        no = []
+        self.degistir(lambda c: no.append(analiz.ornek_ekle(c, p[1])))
+        print(f"Kural {no[0]} adaya eklendi. Değerlerini düzenleyin, sonra: do show analysis")
+
+    def do_rule_renumber(self, a):
+        """rule-renumber                      Kuralları sırayı bozmadan 10'ar numaralar"""
+        self.degistir(analiz.yeniden_numarala)
+
+    def default(self, s):
+        p = s.split(" ", 1)
+        if p[0] in ("rule-template", "rule-renumber"):
+            return getattr(self, "do_" + p[0].replace("-", "_"))(p[1] if len(p) > 1 else "")
+        return super().default(s)
 
     def do_nat(self, a):
         """nat <ad> <servis> to <iç-ip> [port]   Dışarıdan içeri port yönlendirme"""
@@ -503,6 +598,9 @@ def main():
             print("Aday geçerli ve kaydedildi.")
         elif a == ["auto-rollback"]:
             motor.geri_al(otomatik=True)
+        elif a[:1] == ["api"] and len(a) == 2:
+            from . import api
+            print(api.calistir(a[1], sys.stdin.read()))
         elif a == ["damga-dene"]:            # zamanlayıcı
             print(damga.damgala())
         elif a == ["feeds-update"]:

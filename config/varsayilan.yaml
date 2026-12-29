@@ -76,5 +76,19 @@ logging:
   # Zaman damgası. Parola buraya yazılmaz: komut satırında 'timestamp password'
   # Kamu SM için: {enabled: true, provider: kamusm, username: 12345}
   timestamp: {}
+# Kullanıcı girişi, dizin ve izleme. Ayrıntı: docs/KULLANICILAR.md
+users:
+  enabled: false
+  login_zones: []
+  directory: {}
+  # directory: {type: ad, servers: [dc1.kurum.lan], base: "DC=kurum,DC=lan", bind_user: "bozkurt@kurum.lan", security: ldaps}
+  monitoring: {enabled: false, retention_days: 90}
+  warning: {enabled: true}
+
+alerts: {}
+# alerts:
+#   email: {server: posta.kurum.lan, port: 587, security: starttls, username: bozkurt, from: bozkurt@kurum.lan, to: [yonetici@kurum.lan]}
+#   sms: {provider: netgsm, username: "8501234567", header: KURUMADI, to: ["5321234567"]}
+
 qos: {}
 ha: {enabled: false}
