@@ -1,0 +1,382 @@
+![Bozkurt](../assets/banner.png)
+
+# Bozkurt Güvenlik Duvarı: Kullanım Kılavuzu
+
+Sürüm 1.0.0
+
+1. [Nasıl çalışır?](#1-nasıl-çalışır)
+2. [Hazırlık](#2-hazırlık)
+3. [Kurulum](#3-kurulum)
+4. [İlk giriş ve ilk gün](#4-ilk-giriş-ve-ilk-gün)
+5. [Web paneli](#5-web-paneli)
+6. [Komut satırı](#6-komut-satırı)
+7. [Sık yapılan işler](#7-sık-yapılan-işler)
+8. [Hazır gelen kurallar](#8-hazır-gelen-kurallar)
+9. [Bakım ve yedekleme](#9-bakım-ve-yedekleme)
+10. [Sorun giderme](#10-sorun-giderme)
+11. [Bütün dosyalar](#11-bütün-dosyalar)
+
+> Yazılım Ubuntu 24.04 tabanlı bir sanal makinede denendi, gerçek Debian 13 üzerinde henüz denenmedi. İlk kurulumu boş bir test makinesinde yapın. Denenen ve denenmeyen özellikler [README](../README.md#neler-denendi) içindedir.
+
+## 1. Nasıl çalışır?
+
+Ağ **bölgelere** ayrılır: `dis` (internet), `yonetim`, `sunucu`, `personel`, `telefon`, `misafir`, `vpn`. Bölgeler arasında geçiş kapalıdır; yalnız yazdığınız kurallar izin verir. Aynı bölgedeki iki VLAN da birbirini görmez.
+
+![Topoloji](../assets/topoloji.png)
+
+Bir bağlantı şu sırayla işlenir:
+
+1. Bozuk paketler, sahte kaynak adresleri ve tehdit listesindeki adresler düşürülür.
+2. Port yönlendirme varsa hedef adres çevrilir.
+3. Kurallar numara sırasıyla okunur, ilk uyan uygulanır. Hiçbiri uymazsa bağlantı reddedilir.
+4. İzin verilen trafik saldırı denetiminden (Suricata) geçer.
+5. İnternete çıkarken adres dış adrese çevrilir.
+
+Bütün ayarlar tek dosyadadır: `/etc/bozkurt/calisan.yaml`. Değişiklik önce **aday** olarak saklanır, denetlenir ve ancak `commit` ile uygulanır. nftables, Suricata gibi programların dosyalarını elle değiştirmeyin; bir sonraki `commit` üzerine yazar.
+
+## 2. Hazırlık
+
+- Temiz kurulmuş Debian 13. Kurulumda yalnız **SSH server** ve **standard system utilities** seçin, masaüstü seçmeyin.
+- En az 2, tercihen 3 ağ kartı: internet, iç ağ, yönetim.
+- Kurulum sürerken çalışan internet.
+- Makinenin başında olmak ya da uzak konsol (iLO, iDRAC). Yeniden başlatınca eski ağ ayarları ve SSH bağlantınız gider.
+
+**İç ağ anahtarı (switch).** Duvarın iç ağ kartının bağlandığı port trunk olmalıdır. Cisco anahtar için örnek:
+
+```text
+vlan 11,12,13,14,20,30,50
+interface GigabitEthernet1/0/1
+ description Bozkurt
+ switchport mode trunk
+ switchport trunk allowed vlan 11-14,20,30,50
+```
+
+Ayrı yönetim kartı yoksa yönetim ağı aynı kabloda **etiketsiz** gelir. O durumda anahtarda ayrı bir native VLAN ayırın ve onu da trunk'ın izinli listesine ekleyin; bu VLAN'a yalnız yöneticilerin bilgisayarlarını bağlayın.
+
+**Hazır adresler:**
+
+| Ağ | VLAN | Duvarın adresi | Dağıtılan adresler |
+|---|---|---|---|
+| Yönetim | ayrı kart ya da etiketsiz | 10.99.0.1/24 | 10.99.0.100-200 |
+| Personel 1 | 11 | 10.10.0.1/22 | 10.10.0.20-10.10.3.250 |
+| Personel 2 | 12 | 10.10.4.1/22 | 10.10.4.20-10.10.7.250 |
+| Personel 3 | 13 | 10.10.8.1/22 | 10.10.8.20-10.10.11.250 |
+| Personel 4 | 14 | 10.10.12.1/22 | 10.10.12.20-10.10.15.250 |
+| Telefon | 20 | 10.20.0.1/20 | 10.20.0.20-10.20.15.250 |
+| Misafir | 30 | 10.30.0.1/21 | 10.30.0.20-10.30.7.250 |
+| Sunucu | 50 | 10.50.0.1/24 | dağıtılmaz, elle verilir |
+
+## 3. Kurulum
+
+```bash
+sudo apt install -y git
+git clone https://github.com/selcukdikici1625-svg/bozkurt-firewall.git
+cd bozkurt-firewall
+sudo ./setup.sh
+sudo reboot
+```
+
+Hangi ağ kartının hangisi olduğunu görmek için: `ip -br link`. Takılı kabloyu çekip komutu yinelerseniz durumu değişen kart odur.
+
+| Seçenek | Anlamı |
+|---|---|
+| `--wan eno1` | İnternet kartı |
+| `--lan eno2` | İç ağ kartı |
+| `--mgmt eno3` | Ayrı yönetim kartı (isteğe bağlı) |
+| `--wan-adres 203.0.113.2/29` | Sabit dış adres. Yazılmazsa DHCP kullanılır |
+| `--wan-gecit 203.0.113.1` | Dış ağ geçidi; sabit adresle birlikte zorunlu |
+| `--ad merkez-fw` | Makine adı |
+| `--ips-kapali` | Suricata'yı kurar ama açmaz |
+| `--evet` | Soru sormaz; `--wan` ve `--lan` verilmiş olmalı |
+| `--zorla` | Debian dışında da dener, desteklenmez |
+
+Kurulum kaydı `/var/log/bozkurt-kurulum.log` dosyasındadır. Yarıda kalırsa nedeni giderip `setup.sh` dosyasını yeniden çalıştırabilirsiniz.
+
+## 4. İlk giriş ve ilk gün
+
+Bilgisayarınızı yönetim ağına bağlayın, adres otomatik gelir. Sonra:
+
+- Panel: `https://10.99.0.1:9090`. Sertifika kendinden imzalı olduğu için tarayıcı uyarı verir.
+- Komut satırı: `ssh admin@10.99.0.1`
+
+Kullanıcı `admin`, ilk şifre `Bu+374584`. **Bu şifre internette herkese açıktır**, bu yüzden ilk girişte yenisi istenir: en az 12 karakter; büyük harf, küçük harf, rakam ve işaretten en az üçü. SSH'de şifre değişince bağlantı kapanır, yeni şifreyle tekrar girin.
+
+İlk gün yapılacaklar:
+
+1. `show interfaces`: kartlar `up` mı?
+2. `show services`: `IPS`, `DNS`, `DHCP` `active` mi?
+3. Personel VLAN'ından bir bilgisayarla internete çıkın.
+4. `packet-tracer misafir tcp 10.30.0.50 10.50.0.10 443` sonucu `DENY` olmalı.
+5. Adresleri, VLAN'ları ve kuralları kurumunuza göre düzenleyin.
+6. Ayarı yedekleyin ([bölüm 9](#9-bakım-ve-yedekleme)).
+
+## 5. Web paneli
+
+![Panel](gorsel/panel.png)
+
+*Görüntüdeki veriler örnektir.*
+
+Soldaki menüden **Bozkurt** sayfasını açın. "Durum okunamadı" yazarsa üstteki **Yönetici erişimi** düğmesine basıp şifrenizi girin.
+
+| Sekme | İçerik |
+|---|---|
+| Özet | Oturum, işlemci, bellek, kartlar, servisler, koruma sayaçları |
+| Kurallar | Kurallar ve kaç bağlantıya uydukları |
+| IPS | Son saldırı alarmları |
+| Ayarlar | Bütün yapılandırma |
+
+Ayar değiştirmek için: metni düzenleyin, **Denetle ve kaydet** ile hatayı görün, **Uygula (5 dk onaylı)** düğmesine basın. Her şey yolundaysa üstte çıkan **Onayla** düğmesine basın. Basmazsanız 5 dakika sonra eski ayar döner.
+
+## 6. Komut satırı
+
+SSH ile girince `bozkurt#` satırı gelir. Linux kabuğuna geçmek için `exit` yazın, dönmek için `sudo bozkurt`.
+
+### Ana kip
+
+| Komut | İşi |
+|---|---|
+| `show <konu>` | Bilgi gösterir |
+| `packet-tracer <bölge> <tcp\|udp\|icmp> <kaynak> <hedef> [port]` | Bağlantının hangi kurala takılacağını söyler, paket göndermez |
+| `capture <arayüz> [host <ip>] [port <n>]` | 100 paket yakalar |
+| `ping`, `traceroute <hedef>` | Bağlantı denemesi |
+| `clear conn <ip>` | Bir adresin açık oturumlarını keser |
+| `vpn-user add\|delete <ad>` | Uzak erişim kullanıcısı |
+| `update feeds\|ips` | Tehdit listelerini ya da saldırı imzalarını yeniler |
+| `commit confirm <dakika>` | Adayı süreli uygular |
+| `confirm` | Süreli değişikliği kalıcı yapar |
+| `commit` ya da `write memory` | Hemen kalıcı uygular |
+| `rollback` | Önceki ayara döner (son 50 ayar saklanır) |
+| `discard` | Uygulanmamış değişikliği atar |
+| `configure terminal` | Ayar kipine girer |
+| `reload` | Makineyi yeniden başlatır |
+
+`show` konuları: `version`, `running-config`, `candidate-config`, `diff`, `interfaces`, `zones`, `access-list`, `nat`, `conn [ip]`, `route`, `ospf`, `bgp`, `vpn`, `failover`, `ips`, `threat-detection`, `dhcp`, `arp`, `services`, `logging`, `history`.
+
+### Ayar kipi
+
+| Komut | İşi |
+|---|---|
+| `rule <no> permit\|deny\|reject from <bölge> to <bölge> [source X] [destination Y] [service Z] [name "..."] [log]` | Kural ekler; numara varsa eskisinin yerine geçer |
+| `object network\|service <ad> <değer...>` | Ad verilmiş adres ya da servis |
+| `nat <ad> <servis> to <iç-ip> [port]` | Port yönlendirme |
+| `ip route <ağ/maske> <geçit>` | Statik yönlendirme |
+| `block domain <alan>` | Siteyi engeller |
+| `hostname <ad>` | Makine adı |
+| `no ...` | Siler: `no rule 200`, `no nat web`, `no block domain ornek.com` |
+| `edit` | Bütün ayarları nano ile açar |
+| `do <komut>` | Ana kip komutunu çalıştırır |
+
+`deny` bağlantıyı sessizce düşürür, `reject` karşı tarafa ret bildirir. Birden çok değer virgülle, **boşluksuz** yazılır: `from personel,misafir`.
+
+Hazır servis adları: `web http https quic dns dot ntp ssh telnet rdp smb ldap kerberos smtp submission imap pop3 ftp sip rtp mssql mysql postgres snmp syslog radius ping`. Diğerleri için `tcp/8443` ya da `udp/5000-6000` yazın.
+
+## 7. Sık yapılan işler
+
+Her örnek ayar kipinde başlar (`configure terminal`) ve şöyle biter:
+
+```text
+show diff
+commit confirm 5
+confirm
+```
+
+**Personele yeni bir servis açmak**
+
+```text
+rule 200 permit from personel to dis service tcp/8443 name "Banka uygulamasi"
+```
+
+**İçerideki web sunucusunu yayımlamak.** İzin kuralı kendiliğinden eklenir.
+
+```text
+nat web https to 10.50.0.10
+```
+
+**Siteyi engellemek.** Alt alan adları da kapanır.
+
+```text
+block domain ornek.com
+```
+
+**Tek bir bilgisayarın internetini kesmek.** Numara, izin kurallarından (100 ve sonrası) küçük olmalı.
+
+```text
+rule 60 deny from personel to dis source 10.10.1.25 log
+```
+
+Açık oturumları hemen kesmek için uyguladıktan sonra `do clear conn 10.10.1.25`.
+
+**Başka bir yönlendirici arkasındaki ağ**
+
+```text
+ip route 10.70.0.0/16 10.50.0.254
+```
+
+**Yeni VLAN.** Panelde ya da `edit` ile `interfaces` listesine ekleyin, anahtarda da VLAN'ı açın:
+
+```yaml
+  - {name: personel5, parent: lan, vlan: 15, zone: personel, address: 10.10.16.1/22, dhcp: {range: 10.10.16.20-10.10.19.250}}
+```
+
+**Aygıta hep aynı adresi vermek.** İlgili arayüzün `dhcp` bölümüne:
+
+```yaml
+dhcp: {range: 10.10.0.20-10.10.3.250, reservations: [{mac: "aa:bb:cc:dd:ee:ff", ip: 10.10.0.15}]}
+```
+
+**SNMPv3 ile izleme.** Linux kabuğunda bir kullanıcı oluşturun; komut şifreyi sorar. İzleme sunucusu yönetim ağında olmalıdır.
+
+```bash
+sudo systemctl stop snmpd
+sudo net-snmp-create-v3-user -ro -a SHA-256 -x AES izleme
+sudo systemctl start snmpd
+```
+
+IPsec, uzak kullanıcı VPN'i, Active Directory, iki duvarlı yedeklilik ve saatli kurallar: [AYARLAR.md](AYARLAR.md)
+
+## 8. Hazır gelen kurallar
+
+| No | Kimden | Nereye | Ne | İşlem |
+|---|---|---|---|---|
+| 10 | yonetim | her yer | hepsi | izin |
+| 20 | misafir | iç ağlar | hepsi | engelle, kaydet |
+| 30 | personel, misafir | dis | QUIC | reddet; tarayıcı TLS'e döner, IPS alan adını görebilir |
+| 40 | personel, misafir, telefon | dis | DNS | reddet; duvarın DNS'i kullanılsın |
+| 50 | personel, misafir | dis | SMTP (25) | engelle, kaydet; virüslü makine spam atmasın |
+| 100 | personel, vpn | sunucu | web, dns, ldap, kerberos, smb, ping | izin |
+| 110 | personel | dis | web, e-posta, ping | izin |
+| 120 | misafir | dis | web | izin |
+| 130 | telefon | sunucu, dis | SIP, RTP | izin |
+| 140 | sunucu | dis | web, ntp, smtp | izin |
+
+## 9. Bakım ve yedekleme
+
+Kendiliğinden yapılanlar: tehdit listeleri 4 saatte bir, saldırı imzaları her gece 03:30 sonrasında, kayıt mührü her gece 01:00'de, Debian güvenlik güncellemeleri günlük. Çekirdek güncellemesi için makineyi siz yeniden başlatırsınız.
+
+**Yedek alma** (Linux kabuğunda). Dosyada VPN şifreleri bulunur, güvenli yerde saklayın.
+
+```bash
+sudo install -m 600 -o admin /etc/bozkurt/calisan.yaml ~/bozkurt-yedek.yaml
+```
+
+**Yedekten dönme**
+
+```bash
+sudo bozkurt candidate-set < ~/bozkurt-yedek.yaml
+sudo bozkurt commit confirm 5
+sudo bozkurt confirm
+```
+
+VPN kullanıcıları ve sertifikası bu dosyada değildir; `/etc/ocserv` klasörünü de yedekleyin.
+
+**Bozkurt'u güncelleme.** Ayarlarınız ve şifreniz korunur; kart sorularına aynı yanıtları verin.
+
+```bash
+cd bozkurt-firewall && git pull && sudo ./setup.sh && sudo reboot
+```
+
+**Kayıtlar**
+
+| Dosya | İçerik |
+|---|---|
+| `/var/log/bozkurt/oturum.log` | NAT oturumları (5651 için temel kayıt) |
+| `/var/log/bozkurt/duvar.log` | Reddedilen ve `log` işaretli bağlantılar |
+| `/var/log/bozkurt/muhur.zincir` | Kayıtların SHA-256 zinciri |
+| `/var/log/suricata/eve.json` | Saldırı denetimi olayları |
+
+Mührü denetleme: `sudo /usr/local/lib/bozkurt/muhurle.sh --dogrula`
+
+## 10. Sorun giderme
+
+| Belirti | Ne yapmalı? |
+|---|---|
+| Kurulum durdu | `sudo tail -40 /var/log/bozkurt-kurulum.log` |
+| Panel ya da SSH açılmıyor | Yönetim ağında mısınız? Adresiniz 10.99.0.x mi? Diğer ağlardan bilerek kapalıdır |
+| VLAN'daki bilgisayar adres almıyor | Anahtar portu trunk mı, VLAN izinli mi? `show services`, `show dhcp`, `capture personel1 port 67` |
+| Adres var, internet yok | `show interfaces`, `show route` (default satırı var mı?), `ping 9.9.9.9` |
+| Tek bir site ya da program çalışmıyor | `packet-tracer` ile kuralı, `show ips` ile alarmı, `show logging` ile reddi bulun |
+| Güvenilir bir site DNS'te engelli | Ayarlarda `dns_filter: allowed: [site.com]`, sonra `update feeds` |
+| Yanlış ayar uygulandı | `rollback` |
+| `commit` hata veriyor | Hiçbir şey değişmemiştir; iletide hangi programın neyi reddettiği yazar |
+| "Onay bekleyen bir değişiklik var" | `confirm` ya da `rollback` |
+| Bir servis `failed` | Linux kabuğunda `sudo systemctl status <servis>` ve `sudo journalctl -u <servis> -n 50` |
+
+**admin şifresi unutuldu.** Makinenin başında, GRUB menüsünde `e` tuşuna basın, `linux` ile başlayan satırın sonuna `init=/bin/bash` ekleyip Ctrl+X ile açın. Sonra:
+
+```bash
+mount -o remount,rw /
+passwd admin
+sync
+reboot -f
+```
+
+Makineye elle erişebilen herkes bunu yapabilir; duvarı kilitli kabinde tutun.
+
+**Kurallar yüklenemezse** duvar acil kipe geçer: bütün geçiş kapanır, yalnız yönetim ağından SSH ve panel çalışır.
+
+## 11. Bütün dosyalar
+
+### Depodaki dosyalar
+
+| Dosya | İşi |
+|---|---|
+| [README.md](../README.md) | Tanıtım, Cisco karşılaştırması, denenenler |
+| [setup.sh](../setup.sh) | Kurulum |
+| [.gitignore](../.gitignore) | Git'e girmeyecek geçici dosyalar |
+| **config** | |
+| [varsayilan.yaml](../config/varsayilan.yaml) | İlk ağlar, bölgeler ve kurallar |
+| **docs** | |
+| [KILAVUZ.md](KILAVUZ.md) | Bu kılavuz |
+| [AYARLAR.md](AYARLAR.md) | VPN, yedeklilik, IPS ayar örnekleri |
+| [gorsel/grub.png](gorsel/grub.png), [gorsel/acilis.png](gorsel/acilis.png) | Sanal makineden alınan açılış görüntüleri |
+| [gorsel/panel.png](gorsel/panel.png) | Panel görüntüsü, örnek veriyle |
+| **src/bozkurt** | |
+| [\_\_init\_\_.py](../src/bozkurt/__init__.py), [\_\_main\_\_.py](../src/bozkurt/__main__.py) | Sürüm numarası ve başlangıç |
+| [model.py](../src/bozkurt/model.py) | Ayarı okur ve doğrular; `packet-tracer` hesabı |
+| [render.py](../src/bozkurt/render.py) | Ayardan nftables, Suricata, DNS, DHCP, VPN dosyalarını üretir |
+| [motor.py](../src/bozkurt/motor.py) | Uygulama, süreli onay, geri alma, durum bilgisi |
+| [akis.py](../src/bozkurt/akis.py) | Tehdit listelerini indirir ve süzer |
+| [cli.py](../src/bozkurt/cli.py) | Komut satırı |
+| **sistem/betik** | |
+| [ha-durum.sh](../sistem/betik/ha-durum.sh) | Yedek duvar devreye girince oturumları ve DHCP'yi devralır |
+| [muhurle.sh](../sistem/betik/muhurle.sh) | Kayıtları mühürler ve mührü denetler |
+| **sistem/cockpit** | |
+| [branding.css](../sistem/cockpit/branding.css) | Panelin giriş ekranı |
+| [bozkurt/manifest.json](../sistem/cockpit/bozkurt/manifest.json), [index.html](../sistem/cockpit/bozkurt/index.html), [bozkurt.css](../sistem/cockpit/bozkurt/bozkurt.css), [bozkurt.js](../sistem/cockpit/bozkurt/bozkurt.js) | Bozkurt panel sayfası |
+| **sistem/plymouth** | |
+| [bozkurt.plymouth](../sistem/plymouth/bozkurt.plymouth), [bozkurt.script](../sistem/plymouth/bozkurt.script) | Kurtlu açılış ekranı |
+| **sistem/systemd** | |
+| [bozkurt-duvar.service](../sistem/systemd/bozkurt-duvar.service) | Kuralları ağ açılmadan yükler |
+| [bozkurt-acilis.service](../sistem/systemd/bozkurt-acilis.service) | Yarım kalan onayı geri alır, bant yönetimini açar |
+| [bozkurt-akis.service](../sistem/systemd/bozkurt-akis.service), [.timer](../sistem/systemd/bozkurt-akis.timer) | Tehdit listesi güncellemesi |
+| [bozkurt-imza.service](../sistem/systemd/bozkurt-imza.service), [.timer](../sistem/systemd/bozkurt-imza.timer) | Saldırı imzası güncellemesi |
+| [bozkurt-muhur.service](../sistem/systemd/bozkurt-muhur.service), [.timer](../sistem/systemd/bozkurt-muhur.timer) | Gecelik kayıt mührü |
+| [bozkurt-netflow.service](../sistem/systemd/bozkurt-netflow.service) | NetFlow aktarımı |
+| [suricata.conf](../sistem/systemd/suricata.conf) | Suricata'yı engelleyen (IPS) kipte çalıştırır |
+| **sistem** | |
+| [drop.conf](../sistem/drop.conf) | Uyarmak yerine engelleyecek imza grupları |
+| [ulogd.conf](../sistem/ulogd.conf) | NAT oturum kaydı |
+| [kurt.txt](../sistem/kurt.txt) | Konsoldaki harflerden kurt |
+| **assets** (her görselin `.svg` kaynağı ve `.png` hâli) | |
+| [uret.py](../assets/uret.py) | Bütün görselleri çizer |
+| [banner](../assets/banner.png), [logo](../assets/logo.png), [topoloji](../assets/topoloji.png) | Belge ve panel görselleri |
+| [grub](../assets/grub.png) | Açılış menüsü arka planı |
+| [plymouth-logo](../assets/plymouth-logo.png), [yazi](../assets/yazi.png), [cubuk](../assets/cubuk.png), [cubuk-zemin](../assets/cubuk-zemin.png) | Açılış ekranı parçaları |
+| **tests** | |
+| [test_model.py](../tests/test_model.py) | Ayar denetimi testleri |
+| [ag_testi.py](../tests/ag_testi.py) | Gerçek trafikle kural testi |
+| [tam.yaml](../tests/tam.yaml) | Bütün özellikleri açık örnek; içindeki şifreler sahtedir |
+
+### Kurulumdan sonra makinedeki dosyalar
+
+| Yol | İçerik |
+|---|---|
+| `/etc/bozkurt/calisan.yaml` | Geçerli ayar; **yedeklenecek dosya** |
+| `/etc/bozkurt/aday.yaml` | Uygulanmamış değişiklik |
+| `/etc/bozkurt/uretilen/` | Üretilen kurallar (elle değiştirmeyin) |
+| `/etc/bozkurt/drop.conf` | Engellenecek imza grupları; `setup.sh` yeniden çalışınca ilk hâline döner |
+| `/var/lib/bozkurt/gecmis/` | Son 50 ayar |
+| `/usr/local/sbin/bozkurt` | Komut |
+| `/usr/local/lib/bozkurt/` | Program |
+| `/var/log/bozkurt/` | Kayıtlar |
+| `/etc/network/interfaces.bozkurt-yedek-*` | Kurulumdan önceki ağ ayarı |

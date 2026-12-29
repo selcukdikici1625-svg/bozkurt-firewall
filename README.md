@@ -8,6 +8,8 @@
 |---|---|
 | ![GRUB](docs/gorsel/grub.png) | ![Açılış](docs/gorsel/acilis.png) |
 
+**[Kullanım kılavuzu](docs/KILAVUZ.md)**: kurulum, yönetim, sorun giderme ve bütün dosyaların açıklaması.
+
 ## Kurulum
 
 Gerekenler: temiz kurulmuş Debian 13 (masaüstüsüz), en az 2 ağ kartı (3 önerilir), kurulum sırasında internet.
@@ -129,6 +131,7 @@ Yalnız ayar dosyası denetlenen, uçtan uca denenmeyenler: karşı uçla IPsec 
 | Yol | İçerik |
 |---|---|
 | [setup.sh](setup.sh) | Kurulum |
+| [docs/KILAVUZ.md](docs/KILAVUZ.md) | Kullanım kılavuzu |
 | [config/varsayilan.yaml](config/varsayilan.yaml) | İlk ayarlar ve kurallar |
 | [src/bozkurt](src/bozkurt) | Denetim, üretim, komut satırı |
 | [sistem](sistem) | Açılış teması, panel, servisler |
