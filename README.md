@@ -164,3 +164,9 @@ Yalnız ayar dosyası denetlenen, uçtan uca denenmeyenler: gerçek Kamu SM sunu
 | [tests](tests) | Testler |
 
 Cisco, IOS, ASA, AnyConnect ve Firepower, Cisco Systems'in markalarıdır. Bu projenin Cisco ile ilişkisi yoktur.
+
+## Makale (ön baskı)
+
+Selçuk Dikici, *Bozkurt: An Integrated Open-Source Firewall with Transactional Configuration and Verifiable Logs*, 30 Aralık 2026: [PDF, İngilizce](docs/preprint-firewall.pdf)
+
+Hakem değerlendirmesinden geçmemiştir. Claude (Anthropic) desteğiyle hazırlanmıştır.
